@@ -5,9 +5,12 @@ export { THREE };
 export const Q = { tier: 2 };                    // qualidade: 0 baixa, 1 média, 2 alta
 // iPhone/iPad: a página morre se passar da memória; lá as texturas entram menores e a cópia em CPU é solta na hora
 export const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-Q.mem = iOS ? 1 : 0;
+Q.mem = iOS ? 1 : 0; Q.leve = iOS ? 1 : 0; // leve: 0 completo, 1 sombreadores baratos, 2 o mínimo
+// ajuste ao vivo: o jogo mede os quadros e desliga o que pesa até ficar liso
+export const viva = { ao: 1, gente: 1, meia: 0, espelho: 1, mato: 1, facho: 1, n: 0 };
+
 let cv2d; function encolhe(t, im, name) {
-  const pr = /^p_/.test(name), aux = /_(n|o)$/.test(name) || /^(gown|skin|cloth).*_n$/.test(name), lm = /^lm/.test(name); let m = lm ? 4096 : pr ? (aux ? 256 : 384) : aux ? (/^r_/.test(name) ? 768 : 512) : /^(r_|s_(wall|floor|ext|mud))/.test(name) ? 1024 : 512; if (Q.mem > 1) m = lm ? 2048 : m >> 1;
+  const pr = /^p_/.test(name), aux = /_(n|o)$/.test(name) || /^(gown|skin|cloth).*_n$/.test(name), lm = /^lm/.test(name); let m = lm ? 4096 : pr ? (aux ? 192 : 320) : aux ? (/^r_/.test(name) ? 768 : 512) : /^(r_livia|r_celia|s_(wall|floor$|ext|mud))/.test(name) ? 1024 : /^r_/.test(name) ? 768 : 448; if (Q.mem > 1) m = lm ? 2048 : m >> 1;
   const k = Math.min(1, m / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k)); cv2d ||= document.createElement('canvas'); cv2d.width = w; cv2d.height = h; const c = cv2d.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, w, h);
   t.image = cv2d; t.needsUpdate = true; renderer.initTexture(t); t.image = { width: w, height: h }; mem.bytes += w * h * 4 * (t.generateMipmaps ? 1.33 : 1);
 }
@@ -33,7 +36,7 @@ export function initRenderer(canvas) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = true;
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
   const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
-  rt = new THREE.WebGLRenderTarget(8, 8, { ...o, samples: Q.tier > 0 ? 4 : 0 }); rt.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType); airA = new THREE.WebGLRenderTarget(8, 8, { ...o, depthBuffer: false }); airB = airA.clone();
+  rt = new THREE.WebGLRenderTarget(8, 8, { ...o, samples: Q.tier > 0 && Q.leve < 2 ? (Q.leve ? 2 : 4) : 0 }); rt.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType); airA = new THREE.WebGLRenderTarget(8, 8, { ...o, depthBuffer: false }); airB = airA.clone();
   bloomA = new THREE.WebGLRenderTarget(8, 8, { ...o, depthBuffer: false }); bloomB = bloomA.clone();
   const S = (u, fs) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
   brightMat = S({ t: { value: null } }, 'varying vec2 v;uniform sampler2D t;void main(){vec3 c=min(texture2D(t,v).rgb,vec3(12.));float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.55,1.6,l),1.);}');
@@ -48,10 +51,10 @@ export function initRenderer(canvas) {
     vec3 vp(vec2 u){float d=texture2D(dt,u).r;vec4 p=pi*vec4(vec3(u,d)*2.-1.,1.);return p.xyz/p.w;}
     void main(){vec3 p=vp(v);float z=-p.z;float n0=ig(gl_FragCoord.xy+floor(fract(time*3.7)*8.)*5.588);float occ=0.;
       if(ao>.0&&z<14.){vec3 a=vp(v+vec2(px.x,0.))-p,b=p-vp(v-vec2(px.x,0.)),c=vp(v+vec2(0.,px.y))-p,d=p-vp(v-vec2(0.,px.y));vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d;vec3 N=normalize(cross(dx,dy));
-        float R=.34,rs=R*pj/z;rs=min(rs,.22);for(int i=0;i<9;i++){float f=(float(i)+n0)/9.,an=f*15.7+n0*6.28;vec2 o=vec2(cos(an),sin(an))*rs*(.12+.88*f)*vec2(px.x/px.y,1.);vec3 q=vp(v+o)-p;float l=dot(q,q);float fo=max(0.,1.-l/(R*R*1.6));occ+=max(0.,dot(q,N)-.012*z)/(l+.004)*fo*.052;}occ=min(1.,occ*ao);}
-      float air=0.;if(lk>.01){vec3 W=(cw*vec4(p,1.)).xyz,O=cameraPosition,D=W-O;float L=length(D);D/=L;float T=min(L,8.5);const int K=12;float st=T/float(K);
+        float R=.34,rs=R*pj/z;rs=min(rs,.22);for(int i=0;i<${Q.leve ? 5 : 9};i++){float f=(float(i)+n0)/${Q.leve ? '5.' : '9.'},an=f*15.7+n0*6.28;vec2 o=vec2(cos(an),sin(an))*rs*(.12+.88*f)*vec2(px.x/px.y,1.);vec3 q=vp(v+o)-p;float l=dot(q,q);float fo=max(0.,1.-l/(R*R*1.6));occ+=max(0.,dot(q,N)-.012*z)/(l+.004)*fo*${Q.leve ? '.094' : '.052'};}occ=min(1.,occ*ao);}
+      float air=0.;if(lk>.01){vec3 W=(cw*vec4(p,1.)).xyz,O=cameraPosition,D=W-O;float L=length(D);D/=L;float T=min(L,8.5);const int K=${Q.leve ? 6 : 12};float st=T/float(K);
         for(int i=0;i<K;i++){float s=(float(i)+n0)*st;vec3 q=O+D*s,e=q-lp;float r=length(e);float cn=dot(e/r,ld);float c=smoothstep(.835,.965,cn);if(c<=0.)continue;float sh=1.;if(hs>.5){vec4 k=sM*vec4(q,1.);k.xyz/=k.w;if(all(greaterThan(k.xy,vec2(0.)))&&all(lessThan(k.xy,vec2(1.))))sh=texture(sm,vec3(k.xy,k.z-.0006));}
-          float dn=.30+1.25*ns(q*2.1+vec3(time*.05,-time*.09,time*.03))*ns(q*5.3-vec3(0.,time*.12,0.));air+=c*c*sh*dn*st/(1.+r*r*.55)*smoothstep(.12,.7,r);}air*=lk;}
+          float dn=${Q.leve ? '.62+.34*sin(q.x*3.1+time*.2+sin(q.y*4.3-time*.3))*sin(q.z*2.7+q.y*1.9)' : '.30+1.25*ns(q*2.1+vec3(time*.05,-time*.09,time*.03))*ns(q*5.3-vec3(0.,time*.12,0.))'};air+=c*c*sh*dn*st/(1.+r*r*.55)*smoothstep(.12,.7,r);}air*=lk;}
       gl_FragColor=vec4(air,occ,z,1.);}`);
   airBlur = S({ t: { value: null }, d: { value: new THREE.Vector2() } }, `varying vec2 v;uniform sampler2D t;uniform vec2 d;void main(){vec4 c=texture2D(t,v);float w=1.;vec2 s=c.xy;for(int i=-3;i<=3;i++){if(i==0)continue;vec4 q=texture2D(t,v+d*float(i));float k=exp(-float(i*i)*.12)*step(abs(q.z-c.z),.06*c.z+.04);s+=q.xy*k;w+=k;}gl_FragColor=vec4(s/w,c.z,1.);}`);
   post = S({ ar: { value: null }, aon: { value: 0 }, fs: { value: 0 }, bc: { value: new THREE.Color(1, .94, .82) }, fg: { value: 0 }, fc: { value: new THREE.Color() }, exp2: { value: 1 }, t: { value: null }, b: { value: null }, time: { value: 0 }, exposure: { value: 1 }, fade: { value: 1 }, grain: { value: 0 }, vig: { value: 1 }, ca: { value: 0 }, warp: { value: 0 }, desat: { value: 0 }, red: { value: 0 }, blur: { value: 0 }, flash: { value: 0 }, pulse: { value: 0 }, asp: { value: 1 } }, `
@@ -81,7 +84,7 @@ export let resScale = 1;
 export function setRes(s) { resScale = s; resize(); }
 export function resize() {
   if (!renderer) return; const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight);
-  const pr = Math.min(devicePixelRatio || 1, [1, 1.5, 2.1][Q.tier]) * resScale;
+  const pr = Math.min(devicePixelRatio || 1, Q.leve > 1 ? 1 : Q.leve ? 1.35 : [1, 1.5, 2.1][Q.tier]) * resScale;
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   const W = Math.floor(w * pr), H = Math.floor(h * pr); rt.setSize(W, H); airA.setSize(W >> 1, H >> 1); airB.setSize(W >> 1, H >> 1);
   bloomA.setSize(W >> 2, H >> 2); bloomB.setSize(W >> 2, H >> 2);
@@ -90,11 +93,12 @@ export function resize() {
 function pass(m, target) { fsq.material = m; if (!fsq.parent) fscene.add(fsq); renderer.setRenderTarget(target); renderer.render(fscene, ortho); }
 export function draw(t) {
   air.pre && air.pre();
+  if (air.light) { const s = air.light.shadow, on = air.light.intensity > .4; s.autoUpdate = on && (!viva.meia || (viva.n & 1) === 0); viva.n++; }
   renderer.setRenderTarget(rt); renderer.render(scene, camera);
   renderer.shadowMap.autoUpdate = false;
   const L = air.light, U = airMat.uniforms, aon = Q.tier > 0; post.uniforms.aon.value = aon ? 1 : 0;
   if (aon) {
-    U.dt.value = rt.depthTexture; const m = L && L.shadow.map; U.hs.value = m && m.depthTexture ? 1 : 0; if (U.hs.value) U.sm.value = m.depthTexture; U.pi.value.copy(camera.projectionMatrixInverse); U.cw.value.copy(camera.matrixWorld); if (L) { U.sM.value.copy(L.shadow.matrix); U.lp.value.copy(L.position); U.ld.value.copy(L.target.position).sub(L.position).normalize(); U.lk.value = L.intensity * .0022 * air.smoke * air.beam; } U.time.value = t % 1000; U.px.value.set(1 / airA.width, 1 / airA.height); U.pj.value = camera.projectionMatrix.elements[5] * .5; U.ao.value = 1;
+    U.dt.value = rt.depthTexture; const m = L && L.shadow.map; U.hs.value = m && m.depthTexture ? 1 : 0; if (U.hs.value) U.sm.value = m.depthTexture; U.pi.value.copy(camera.projectionMatrixInverse); U.cw.value.copy(camera.matrixWorld); if (L) { U.sM.value.copy(L.shadow.matrix); U.lp.value.copy(L.position); U.ld.value.copy(L.target.position).sub(L.position).normalize(); U.lk.value = viva.facho ? L.intensity * .0022 * air.smoke * air.beam : 0; } U.time.value = t % 1000; U.px.value.set(1 / airA.width, 1 / airA.height); U.pj.value = camera.projectionMatrix.elements[5] * .5; U.ao.value = viva.ao;
     pass(airMat, airA); airBlur.uniforms.t.value = airA.texture; airBlur.uniforms.d.value.set(1 / airA.width, 0); pass(airBlur, airB); airBlur.uniforms.t.value = airB.texture; airBlur.uniforms.d.value.set(0, 1 / airA.height); pass(airBlur, airA); post.uniforms.ar.value = airA.texture; post.uniforms.fg.value = air.fog; post.uniforms.fs.value = air.sky ? 1 : 0; post.uniforms.fc.value.copy(air.fogC);
   }
   brightMat.uniforms.t.value = rt.texture; pass(brightMat, bloomA);
@@ -139,7 +143,7 @@ const texCache = new Map();
 export function tex(name, srgb = true, rep = true) {
   const key = name + srgb; if (texCache.has(key)) return texCache.get(key);
   const t = new THREE.Texture(); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8; t.flipY = false; texCache.set(key, t); load.total++;
+  t.anisotropy = Q.leve ? 2 : 8; t.flipY = false; texCache.set(key, t); load.total++;
   const im = new Image(); im.onload = () => { if (Q.mem) encolhe(t, im, name); else { t.image = im; t.needsUpdate = true; } tick(); }; im.onerror = () => { console.warn('textura', name); tick(); }; img(name).then(u => im.src = u, im.onerror); return t;
 }
 const TA = { f: Float32Array, b: Int8Array, B: Uint8Array, H: Uint16Array, I: Uint32Array };

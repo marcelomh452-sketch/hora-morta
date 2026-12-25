@@ -1,5 +1,5 @@
 // Casa: iluminação assada, móveis, portas, janelas, objetos dinâmicos e colisão
-import { THREE, scene, camera, unpack, getBuf, tex, damp, lerp, clamp, rand, smooth, Q } from './core.js';
+import { THREE, scene, camera, unpack, getBuf, tex, damp, lerp, clamp, rand, smooth, Q, viva } from './core.js';
 import * as A from './audio.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 const D = Math.PI / 180;
@@ -17,7 +17,7 @@ export const SH = { m: { value: new THREE.Matrix4() }, t: { value: null }, k: { 
 const TIRAS = 'vec2 gX=dFdx(vMapUv),gY=dFdy(vMapUv),uvT=vMapUv;{float c=floor(vMapUv.x*3.);float h=fract(sin(c*91.7+floor(vWp.x*.13+40.)*3.1)*4375.5);uvT.x+=floor(h*3.)/3.;}diffuseColor*=textureGrad(map,uvT,gX,gY);';
 W.base = [];
 function bakeMat(m, room, shell, gl = .12) {
-  const R = W.rooms[room], E = Q.tier > 0 && shell !== 'x'; if (E) { m.envMap = W.env0; W.base.push([m, room]); }
+  const R = W.rooms[room], E = Q.tier > 0 && !Q.leve && shell !== 'x'; if (E) { m.envMap = W.env0; W.base.push([m, room]); }
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uR: R.u, uL: R.lamp, uLC: R.lampC, uF: W.flash, lmA: { value: lmA }, lmB: { value: lmB }, uS: { value: new THREE.Vector2(sA, sB) }, uB0: R.b0, uB1: R.b1, uBC: R.bc, uSV: SH.m, uSM: SH.t, uFB: fb });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;' + (shell ? 'attribute vec2 uv1;varying vec2 vLm;' : 'attribute vec4 colA,colB;varying vec3 vA,vB;')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;' + (shell ? 'vLm=uv1;' : 'vA=colA.rgb;vB=colB.rgb;'));
@@ -28,8 +28,8 @@ function bakeMat(m, room, shell, gl = .12) {
       {vec3 a_=${shell ? 'texture2D(lmA,vLm).rgb' : 'vA'},b_=${shell ? 'texture2D(lmB,vLm).rgb' : 'vB'};a_=a_*a_*uS.x;b_=b_*b_*uS.y*(uR.y+uF*26.)${shell === 'w' ? '*.12' : ''};
       vec3 wl_=uL-vWp;float d_=dot(wl_,wl_);vec3 l_=normalize((viewMatrix*vec4(wl_,0.)).xyz);
       float g0_=max(dot(nonPerturbedNormal,l_),0.),g1_=max(dot(geometryNormal,l_),0.);a_*=mix(1.,clamp((g1_+.10)/(g0_+.10),0.,2.6),.85*smoothstep(.0,.12,g0_));
-      float sh_=1.;if(uR.w>.01){vec4 q=uSV*vec4(vWp,1.);if(q.w>.1){vec3 c=q.xyz/q.w*.5+.5;vec2 e=abs(c.xy-.5);if(max(e.x,e.y)<.5){float n_=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*6.283,bk=0.,nb=0.;for(int i=0;i<6;i++){float a=n_+float(i)*2.4,r=.007+.0045*float(i);float z=dL(c.xy+vec2(cos(a),sin(a))*r);if(z<q.w-.03){bk+=z;nb+=1.;}}
-        if(nb>0.){bk/=nb;float rd=clamp((q.w-bk)/bk*.03,.0015,.035),o=0.;for(int i=0;i<10;i++){float a=n_+float(i)*2.4,r=rd*sqrt((float(i)+.5)/10.);o+=step(q.w-.03,dL(c.xy+vec2(cos(a),sin(a))*r));}sh_=mix(1.,o/10.,uR.w*(1.-smoothstep(.40,.5,max(e.x,e.y))));}}}}
+      float sh_=1.;if(uR.w>.01){vec4 q=uSV*vec4(vWp,1.);if(q.w>.1){vec3 c=q.xyz/q.w*.5+.5;vec2 e=abs(c.xy-.5);if(max(e.x,e.y)<.5){float n_=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*6.283,bk=0.,nb=0.;for(int i=0;i<${Q.leve ? 3 : 6};i++){float a=n_+float(i)*2.4,r=.007+${Q.leve ? '.010' : '.0045'}*float(i);float z=dL(c.xy+vec2(cos(a),sin(a))*r);if(z<q.w-.03){bk+=z;nb+=1.;}}
+        if(nb>0.){bk/=nb;float rd=clamp((q.w-bk)/bk*.03,.0015,.035),o=0.;for(int i=0;i<${Q.leve ? 5 : 10};i++){float a=n_+float(i)*2.4,r=rd*sqrt((float(i)+.5)/${Q.leve ? '5.' : '10.'});o+=step(q.w-.03,dL(c.xy+vec2(cos(a),sin(a))*r));}sh_=mix(1.,o/${Q.leve ? '5.' : '10.'},uR.w*(1.-smoothstep(.40,.5,max(e.x,e.y))));}}}}
       a_*=mix(.22,1.,sh_);a_=a_/(1.+a_*.8)*uR.x;gOc=clamp(dot(a_+b_,vec3(1.6)),0.03,1.)*(uR.x*.36+uR.y*.03);
       irradiance+=(a_+b_)*3.14159+vec3(.55,.75,1.)*uR.z;
       vec3 fb_=uFB.xyz-vWp;float fd_=dot(fb_,fb_);irradiance+=vec3(1.,.84,.64)*uFB.w*(.3+.7*max(0.,dot(geometryNormal,normalize((viewMatrix*vec4(fb_,0.)).xyz))))/(.7+fd_);
@@ -45,11 +45,13 @@ export function probes(chars) {
 }
 // sombra das pessoas pela lâmpada do cômodo
 const sCam = new THREE.PerspectiveCamera(70, 1, .1, 9), sMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), sP = new THREE.Vector3(); sCam.layers.set(6); let sRT;
+let sAlt = 0;
 export function personShadow(r, chars) {
-  for (const n of RN) W.rooms[n].sk = 0; SH.lamp = null; SH.k.value = 0; if (!Q.tier) return; let c = null, bd = 60; const cam = camera.position; for (const k in chars) { const q = chars[k]; if (!q.root.visible || q.oculto || k === 'vulto') continue; const d = q.root.position.distanceToSquared(cam); if (d < bd) { bd = d; c = q; } } if (!c) return;
+  if (viva.gente && viva.meia && SH.lamp && SH.t.value && (sAlt ^= 1)) return;
+  for (const n of RN) W.rooms[n].sk = 0; SH.lamp = null; SH.k.value = 0; if (!Q.tier || !viva.gente) return; let c = null, bd = 60; const cam = camera.position; for (const k in chars) { const q = chars[k]; if (!q.root.visible || q.oculto || k === 'vulto') continue; const d = q.root.position.distanceToSquared(cam); if (d < bd) { bd = d; c = q; } } if (!c) return;
   const p = c.root.position, rn = roomAt(p.x, p.z), R = W.rooms[rn]; if (R.cur * R.f < .05 || !R.lampC.value.r) return; let n = 0; sP.set(0, 0, 0); let far2 = 0; for (const k in chars) { const q = chars[k].root; if (q.visible && !chars[k].oculto && k !== 'vulto' && roomAt(q.position.x, q.position.z) === rn) { n++; sP.x += q.position.x; sP.z += q.position.z; } } sP.multiplyScalar(1 / n); if (n > 1) for (const k in chars) { const q = chars[k].root; if (q.visible) far2 = Math.max(far2, Math.hypot(q.position.x - sP.x, q.position.z - sP.z)); }
   sP.y = p.y > 1.5 ? 2.2 : .85; const L = R.lamp.value, d = Math.max(.5, L.distanceTo(sP)); sCam.position.copy(L); sCam.up.set(0, 1, 0); if (Math.hypot(L.x - sP.x, L.z - sP.z) < .3) sCam.up.set(0, 0, 1); sCam.lookAt(sP); sCam.fov = Math.min(125, 2 * Math.atan((1.25 + far2) / d) / D); sCam.updateProjectionMatrix(); sCam.updateMatrixWorld();
-  if (!sRT) { const S = Q.tier > 1 ? 1024 : 512; sRT = new THREE.WebGLRenderTarget(S, S); sRT.depthTexture = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); SH.t.value = sRT.depthTexture; }
+  if (!sRT) { const S = Q.tier > 1 && !Q.leve ? 1024 : 512; sRT = new THREE.WebGLRenderTarget(S, S); sRT.depthTexture = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); SH.t.value = sRT.depthTexture; }
   const o = r.getRenderTarget(), au = r.shadowMap.autoUpdate, bg = scene.background; r.shadowMap.autoUpdate = false; scene.background = null; scene.overrideMaterial = sMat; SH.t.value = null; r.setRenderTarget(sRT); r.clear(); r.render(scene, sCam); scene.overrideMaterial = null; scene.background = bg; r.setRenderTarget(o); r.shadowMap.autoUpdate = au; SH.lamp = L; SH.k.value = 1; SH.t.value = sRT.depthTexture; SH.m.value.multiplyMatrices(sCam.projectionMatrix, sCam.matrixWorldInverse); R.sk = 1;
 }
 const REP = { panel: .5 };
@@ -84,7 +86,7 @@ export async function loadWorld() {
       const o = W.dyn[m.id] ||= Object.assign(new THREE.Group(), { name: m.id }); if (!o.parent) { o.position.set(...m.at); scene.add(o); o.userData = { home: o.position.clone(), room: m.room, vel: null }; W.rooms[m.room].groups.push(o); }
       if (m.piv) { const p = new THREE.Group(); const S = [.95, .82, .85]; p.position.set(m.piv[0] * S[0], m.piv[1] * S[1], m.piv[2] * S[2]); me.position.copy(p.position).negate(); p.add(me); o.add(p); (o.userData.parts ||= []).push(p); }
       else o.add(me);
-    } else { scene.add(me); W.rooms[m.room].groups.push(me); }
+    } else { scene.add(me); me.userData.casca = m.t !== 'prop' || /Chandelier/.test(m.src || m.mat || ''); W.rooms[m.room].groups.push(me); }
   }
   for (const l of H.lamps) W.lamps.push({ r: l[0], p: new THREE.Vector3(l[1], l[2], l[3]), e: l[4] });
   for (const r of RN) { const l = W.lamps.filter(q => q.r === r).sort((a, b) => b.e - a.e)[0]; if (l) { W.rooms[r].lamp.value.copy(l.p); W.rooms[r].lampC.value.setRGB(1, .62, .3).multiplyScalar(Math.min(6, l.e * .3)); } }
@@ -100,7 +102,7 @@ function lights() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
   for (const [a, v] of [[0, 255], [.16, 250], [.3, 205], [.42, 165], [.5, 150], [.56, 95], [.72, 46], [.9, 14], [1, 0]]) g.addColorStop(a, `rgb(${v},${v},${v})`); x.fillStyle = g; x.fillRect(0, 0, 256, 256); x.globalAlpha = .025; for (let i = 0; i < 26; i++) { x.beginPath(); x.strokeStyle = i % 2 ? '#fff' : '#000'; x.lineWidth = rand(1, 4); x.arc(128 + rand(-6, 6), 128 + rand(-6, 6), rand(8, 110), rand(6), rand(6) + 3); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  flash = new THREE.SpotLight(0xfff0d2, 0, 26, .62, .55, 1.35); flash.map = t; flash.castShadow = true; const s = [512, 1024, 1536][Q.tier]; flash.shadow.mapSize.set(s, s); flash.shadow.camera.near = .12; flash.shadow.camera.far = 22; flash.shadow.bias = -.0004; flash.shadow.normalBias = .018; flash.shadow.radius = 2.5; scene.add(flash, flash.target);
+  flash = new THREE.SpotLight(0xfff0d2, 0, 26, .62, .55, 1.35); flash.map = t; flash.castShadow = true; const s = Q.leve ? 768 : [512, 1024, 1536][Q.tier]; flash.shadow.mapSize.set(s, s); flash.shadow.camera.near = .12; flash.shadow.camera.far = 22; flash.shadow.bias = -.0004; flash.shadow.normalBias = .018; flash.shadow.radius = 2.5; scene.add(flash, flash.target);
 }
 W.solta = (id, v) => { const o = W.dyn[id], g = W.rooms.corr.groups, i = g.indexOf(o); if (v && i < 0) g.push(o); if (!v && i >= 0) g.splice(i, 1); W.col.forEach(c => { if (c.id === id) c.on = !v; }); W.sujo = 1; };
 const FO = { sala: .56, coz: .52, corr: .92, pais: .9 };
@@ -115,7 +117,7 @@ function doors(L) {
     const b = W.bounds[r], g = new THREE.Group(), ax = s === 'N' || s === 'S', wall = { N: b[2], S: b[3], W: b[0], E: b[1] }[s] + { N: -1, S: 1, W: -1, E: 1 }[s] * .08;
     const geo = new THREE.BoxGeometry(w - .012, h - .012, .045), uv = geo.attributes.uv, nr = geo.attributes.normal; for (let i = 0; i < uv.count; i++) Math.abs(nr.getZ(i)) > .5 ? uv.setXY(i, uv.getX(i) * .4, uv.getY(i) * 1) : uv.setXY(i, uv.getX(i) * .1, uv.getY(i));
     const leaf = mk(geo, [side, side, side, side, wood, wood], (w - .012) / 2, h / 2, 0); g.add(leaf);
-    for (const z of [.04, -.04]) { g.add(mk(new THREE.SphereGeometry(.028, 14, 10), brass, w - .08, 1.02, z * 1.45)); g.add(mk(new THREE.CylinderGeometry(.03, .033, .012, 16).rotateX(Math.PI / 2), brass, w - .08, 1.02, z * .72)); g.add(mk(new THREE.BoxGeometry(.045, .17, .006), brass, w - .08, .97, z * .62)); }
+    for (const z of [.04, -.04]) { g.add(mk(new THREE.SphereGeometry(.028, 14, 10), brass, w - .08, 1.02, z * 1.45)); g.add(mk(new THREE.CylinderGeometry(.03, .033, .012, 16).rotateX(Math.PI / 2), brass, w - .08, 1.02, z * .72)); g.add(mk(new THREE.BoxGeometry(.045, .17, .006), brass, w - .08, .97, z * .62)); } for (const o of g.children) if (o !== leaf) o.castShadow = false;
     // dobradiça no lado esquerdo visto de dentro do quarto; abre para dentro
     const rot = { N: 0, S: Math.PI, W: Math.PI / 2, E: -Math.PI / 2 }[s]; g.rotation.y = rot; const hx = -w / 2; g.position.set(ax ? c + hx * Math.cos(rot) : wall, 0, ax ? wall : c - hx * Math.sin(rot)); scene.add(g);
     const d = { n, r, g, base: rot, w, h, open: 0, target: 0, sp: 2.2, locked: false, sign: -1, pos: new THREE.Vector3(ax ? c : wall, 1.1, ax ? wall : c), ax, col: ax ? { x0: c - w / 2, x1: c + w / 2, z0: wall - .1, z1: wall + .1 } : { x0: wall - .1, x1: wall + .1, z0: c - w / 2, z1: c + w / 2 } }; d.col.on = true; d.col.door = n; W.col.push(d.col); W.doors[n] = d; for (const q of [r, 'corr']) W.rooms[q].groups.push(g);
@@ -150,14 +152,14 @@ function ceu(add) { // noite de chuva: nuvens com lua atrás
 }
 function plantas(add) {
   const J = W.jardim, cut = {}; const mat = n => cut[n] ||= (() => { const t = tex('j_' + n), k = !/rock|branch/.test(n); const m = new THREE.MeshStandardMaterial({ map: t, normalMap: tex('j_' + n + '_n', false), roughness: k ? .48 : .75, side: THREE.DoubleSide, alphaTest: k ? .42 : 0, alphaToCoverage: k, color: k ? 0xf2ecd0 : 0x9a948c }); if (k) { m.onBeforeCompile = s => { s.uniforms.uT = W.time; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{vec3 o=instanceMatrix[3].xyz;float k=position.y*position.y*3.;transformed.x+=(sin(uT*1.9+o.x*1.3+o.z*.7)*.06+sin(uT*5.3+o.z*3.)*.02+.04)*k;transformed.z+=cos(uT*1.5+o.x)*.04*k;}').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mix(normal,vec3(0.,1.,0.),.55));'); }; } return m; })();
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color(), f = [.28, .62, 1][Q.tier];
-  const semeia = (re, N, s0, s1, x0, x1, z0, z1, dim = 1) => { const L = J.filter(m => re.test(m.name)); for (const m of L) { const n = Math.ceil(N * f / L.length), I = new THREE.InstancedMesh(m.geo, mat(m.mat), n); for (let i = 0; i < n; i++) { const sd = Math.random() < .5 ? -1 : 1, x = sd * (x0 + Math.pow(Math.random(), 1.5) * (x1 - x0)), z = rand(z0, z1), k = rand(s0, s1); M.compose(v.set(x, -.53, z), q.setFromEuler(e.set(rand(-.12, .12), rand(6.28), rand(-.12, .12))), s3.set(k, k * rand(.85, 1.25), k)); I.setMatrixAt(i, M); const d = rand(.55, 1.1) * dim; I.setColorAt(i, c.setRGB(d * rand(.9, 1.15), d, d * rand(.6, .9))); } I.receiveShadow = true; I.frustumCulled = false; add(I); } };
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), c = new THREE.Color(), f = Q.leve ? .095 : [.28, .5, 1][Q.tier];
+  const semeia = (re, N, s0, s1, x0, x1, z0, z1, dim = 1) => { const L = J.filter(m => re.test(m.name)); for (const m of L) { const n = Math.ceil(N * f / L.length), I = new THREE.InstancedMesh(m.geo, mat(m.mat), n); for (let i = 0; i < n; i++) { const sd = Math.random() < .5 ? -1 : 1, x = sd * (x0 + Math.pow(Math.random(), 1.5) * (x1 - x0)), z = rand(z0, z1), k = rand(s0, s1); M.compose(v.set(x, -.53, z), q.setFromEuler(e.set(rand(-.12, .12), rand(6.28), rand(-.12, .12))), s3.set(k, k * rand(.85, 1.25), k)); I.setMatrixAt(i, M); const d = rand(.55, 1.1) * dim; I.setColorAt(i, c.setRGB(d * rand(.9, 1.15), d, d * rand(.6, .9))); } I.receiveShadow = true; I.frustumCulled = false; I.userData.n = n; (W.mato ||= []).push(I); add(I); } };
   semeia(/^grass/, 2300, 1.0, 2.3, .95, 4.6, 13.7, 34); semeia(/^grass/, 420, 2.2, 3.6, 2.8, 9, 14, 36, .8); semeia(/^weed/, 90, 1.6, 3.4, 1.5, 5.5, 14, 33); semeia(/^nettle/, 60, 2.6, 5, 2.4, 6, 13.9, 34, .8); semeia(/^rock/, 60, .5, 1.6, .7, 4, 14, 33); semeia(/^dry/, 22, .7, 1.2, 1.3, 4.5, 14.5, 32);
 }
 function arvoredo(add) { const ms = [0, 1, 2].map(i => new THREE.MeshStandardMaterial({ map: tex('arv' + i, true, false), alphaTest: .4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .9, color: 0x8a8f86 }));
   const poe = (x, z, i, h, fl) => { const g = new THREE.PlaneGeometry(h, h), u = g.attributes.uv, n = g.attributes.normal; for (let k = 0; k < 4; k++) { u.setY(k, 1 - u.getY(k)); n.setXYZ(k, g.attributes.position.getX(k) * .06, .55, .8); } const o = new THREE.Mesh(g, ms[i]); o.position.set(x, h / 2 - .62, z); o.rotation.y = Math.atan2(0 - x, 26 - z) * .55; if (fl) o.scale.x = -1; add(o); };
   for (const a of [[-6.4, 19, 2, 7.5, 0], [6.2, 22.5, 2, 8.2, 1], [-7.2, 25.5, 1, 7.6, 1], [7.8, 16.6, 1, 7.0, 0], [-9.5, 15.5, 0, 14, 0], [10.5, 12.8, 0, 15, 1], [6.6, 30, 1, 7, 0], [-6.6, 32, 2, 8, 1]]) poe(...a);
-  for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1; poe(s * rand(10, 26), rand(-6, 40), Math.random() < .6 ? 0 : 1, rand(12, 21), Math.random() < .5); } for (let i = 0; i < 9; i++) poe(-26 + i * 6.5 + rand(-2, 2), rand(-30, -20), i % 2, rand(17, 24), i % 3 === 0); for (let i = 0; i < 12; i++) poe(-20 + i * 3.6, rand(37, 44), i % 3, rand(9, 15), i % 2); }
+  for (let i = 0; i < (Q.leve ? 12 : 26); i++) { const s = i % 2 ? 1 : -1; poe(s * rand(10, 26), rand(-6, 40), Math.random() < .6 ? 0 : 1, rand(12, 21), Math.random() < .5); } for (let i = 0; i < 9; i++) poe(-26 + i * 6.5 + rand(-2, 2), rand(-30, -20), i % 2, rand(17, 24), i % 3 === 0); for (let i = 0; i < (Q.leve ? 0 : 12); i++) poe(-20 + i * 3.6, rand(37, 44), i % 3, rand(9, 15), i % 2); }
 function outside() {
   const E = W.rooms.ext.groups, add = o => { scene.add(o); E.push(o); return o; }; ceu(add);
   const g = new THREE.PlaneGeometry(90, 60, 120, 80).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) + 43.2, l = smooth(1.2, 4, Math.abs(x)); p.setY(i, (Math.sin(x * .7) * Math.cos(z * .9) * .13 + Math.sin(x * 2.1 + z) * .04 + .05) * l - .5 - .035 * (1 - smooth(.15, .55, Math.abs(Math.abs(x + Math.sin(z * .55) * .2) - .55))) * (z > 14.3 ? 1 : 0)); uv.setXY(i, x / 2.6, z / 2.6); } g.computeVertexNormals(); add(mk(g, chao(), 0, 0, 43.2));
@@ -233,7 +235,7 @@ export function updateWorld(dt, t, pp, mirrorOK = true) {
   // visibilidade por sala e portas abertas
   let key = here; for (const n in W.doors) key += W.doors[n].open > .015 || W.doors[n].target > 0 ? '1' : '0'; if (W.showAll) key = 'all' + here;
   if (W.sujo) { W.sujo = 0; lastVis = ''; } if (key !== lastVis) { lastVis = key; const v = new Set([here]), dO = n => W.doors[n].open > .015 || W.doors[n].target > 0; if (here === 'sala') { v.add('corr'); if (dO('front')) v.add('ext'); } if (here === 'ext') { v.add('sala'); if (dO('front')) v.add('corr'); } if (!['ext', 'sala', 'corr'].includes(here) && dO(here)) { v.add('corr'); v.add('sala'); } if (v.has('corr')) for (const r of ['coz', 'hosp', 'avo', 'pais', 'capela', 'livia']) if (dO(r)) v.add(r); if (here === 'corr') v.add('sala'); if (W.showAll) RN.forEach(r => v.add(r));
-    seen.clear(); for (const r of v) for (const g of W.rooms[r].groups) seen.add(g); for (const r of RN) for (const g of W.rooms[r].groups) g.visible = seen.has(g) && g.userData.vis !== false; }
+    const fora = here === 'ext' && !dO('front'); if (fora) v.delete('corr'); seen.clear(); for (const r of v) for (const g of W.rooms[r].groups) if (!fora || r === 'ext' || g.userData.casca) seen.add(g); for (const r of RN) for (const g of W.rooms[r].groups) g.visible = seen.has(g) && g.userData.vis !== false; }
   for (const r of RN) {
     const R = W.rooms[r]; R.cur = damp(R.cur, R.a, R.a > R.cur ? 6 : 9, dt); let f = 1; const cd = r === 'capela' || r === 'livia' || r === 'avo';
     f *= cd ? .88 + .07 * Math.sin(t * 9.1 + r.length) + .05 * Math.sin(t * 23.7) : .985 + .015 * Math.sin(t * 60); if (R.fl > 0) { const n = Math.sin(t * 31 + r.length * 3) * Math.sin(t * 47.3) + Math.sin(t * 12.7); f *= n > 1.25 - R.fl * 1.9 ? rand(.0, .35) : 1; } R.f = f;
@@ -249,7 +251,7 @@ export function updateWorld(dt, t, pp, mirrorOK = true) {
   // portas
   for (const n in W.doors) { const d = W.doors[n], o = d.open; if (d.target < o) { const hx = d.g.position.x, hz = d.g.position.z, q = Math.hypot(pp.x - hx, pp.z - hz); if (q < d.w + .32 && (d.espera = (d.espera || 0) + dt) < 6) { const k = Math.min(.9 * dt, .03) / (q || 1); if (d.slam) { pp.x += (pp.x - hx) * k; pp.z += (pp.z - hz) * k; } continue; } } else d.espera = 0; if (o !== d.target) { const s = d.sp * dt; d.open = Math.abs(d.target - o) < s ? d.target : o + Math.sign(d.target - o) * s; if (d.open === 0 && (d.slam || d.shut)) { A.sfx(d.slam ? 'porta_bate' : 'porta_fecha', { pos: d.pos, vol: d.slam ? 1.5 : .8 }); if (d.onSlam) d.onSlam(); d.slam = d.shut = 0; } } d.g.rotation.y = d.base + d.sign * d.open; d.col.on = d.open < .55; }
   for (const c of W.crosses) { const u = c.userData; u.g.rotation.z = damp(u.g.rotation.z, u.t, u.sp || 3, dt); }
-  const m = W.mirror, near = mirrorOK && here === 'corr' && Math.abs(pp.z + 4.55) < 2.6; m.visible = near; if (W.mirrorDark) W.mirrorDark.visible = !near && seen.has(W.mirrorDark);
+  const m = W.mirror, near = mirrorOK && here === 'corr' && viva.espelho && Math.abs(pp.z + 4.55) < (Q.leve ? 1.5 : 2.6); m.visible = near; if (W.mirrorDark) W.mirrorDark.visible = !near && seen.has(W.mirrorDark);
   if (W.rain) { const u = W.rain.material.uniforms; u.c.value.copy(camera.position); u.l.value.copy(flash.position); u.d.value.copy(flash.target.position).sub(flash.position).normalize(); u.k.value = flash.intensity > .1 ? 1 : 0; }
 }
 export function lightning(v = 1, snd = true, d) { W.flash.value = v; setTimeout(() => W.flash.value = Math.max(W.flash.value, v * .7), 130); setTimeout(() => W.flash.value = Math.max(W.flash.value, v * .9), 240); if (snd) A.sfx('trovao' + (1 + Math.random() * 3 | 0), { vol: .8 * v, delay: d ?? rand(.3, 1.6) }); }

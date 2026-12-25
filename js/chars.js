@@ -9,7 +9,7 @@ const LFB = THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( 
 function propria(s) { s.uniforms.uSV = SOMBRA.m; s.uniforms.uSM = SOMBRA.t; s.uniforms.uSK = SOMBRA.k; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWq;').replace('#include <project_vertex>', '#include <project_vertex>\nvWq=(modelMatrix*vec4(transformed,1.)).xyz;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
   varying vec3 vWq;uniform mat4 uSV;uniform highp sampler2D uSM;uniform float uSK;
-  float sombraPropria(){if(uSK<.01)return 1.;vec4 q=uSV*vec4(vWq,1.);if(q.w<.1)return 1.;vec2 c=q.xy/q.w*.5+.5;if(max(abs(c.x-.5),abs(c.y-.5))>.49)return 1.;float n=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*6.283,o=0.;for(int i=0;i<10;i++){float a=n+float(i)*2.4,r=.0042*sqrt((float(i)+.5)/10.);float z=texture2D(uSM,c+vec2(cos(a),sin(a))*r).r;o+=smoothstep(q.w-.030,q.w-.012,.9/(9.-z*8.9));}return mix(1.,o/10.,uSK);}`).replace('#include <lights_fragment_begin>', 'float sPro=sombraPropria();\n' + LFB); }
+  float sombraPropria(){if(uSK<.01)return 1.;vec4 q=uSV*vec4(vWq,1.);if(q.w<.1)return 1.;vec2 c=q.xy/q.w*.5+.5;if(max(abs(c.x-.5),abs(c.y-.5))>.49)return 1.;float n=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))))*6.283,o=0.;for(int i=0;i<${Q.leve ? 4 : 10};i++){float a=n+float(i)*2.4,r=.0042*sqrt((float(i)+.5)/${Q.leve ? '4.' : '10.'});float z=texture2D(uSM,c+vec2(cos(a),sin(a))*r).r;o+=smoothstep(q.w-.030,q.w-.012,.9/(9.-z*8.9));}return mix(1.,o/${Q.leve ? '4.' : '10.'},uSK);}`).replace('#include <lights_fragment_begin>', 'float sPro=sombraPropria();\n' + LFB); }
 const SKINPARS = `
 vec3 gSm;
 #undef RE_Direct
@@ -156,7 +156,7 @@ export class Char {
     this.meshes = {}; this.M = M;
     for (const m of H.meshes) {
       m.geo.applyMatrix4(off); m.geo.computeBoundingSphere();
-      const s = new THREE.SkinnedMesh(m.geo, M[m.mat]); s.frustumCulled = false; s.castShadow = !/brow|lash|eyes|teeth|tongue|fios/.test(m.mat); s.receiveShadow = true; if (s.castShadow && m.name !== 'franja') { s.userData.sombra = 1; s.layers.enable(6); } s.bind(sk, new THREE.Matrix4()); this.body.add(s); this.meshes[m.name] = s; if (m.name === 'fios') { const n = m.geo.index.count; m.geo.setDrawRange(0, Math.floor(n * [.38, .7, 1][Q.tier] / 48) * 48); }
+      const s = new THREE.SkinnedMesh(m.geo, M[m.mat]); s.frustumCulled = false; s.castShadow = !/brow|lash|eyes|teeth|tongue|fios/.test(m.mat); s.receiveShadow = true; if (s.castShadow && m.name !== 'franja') { s.userData.sombra = 1; s.layers.enable(6); } s.bind(sk, new THREE.Matrix4()); this.body.add(s); this.meshes[m.name] = s; if (m.name === 'fios') { const n = m.geo.index.count; m.geo.setDrawRange(0, Math.floor(n * (Q.leve ? .34 : [.38, .7, 1][Q.tier]) / 48) * 48); }
     }
     this.cur = {}; this.tgt = {}; this.base = {}; this.face = {}; this.fc = {}; this.expr = null; this.exprK = 1; const hipL = hd['upperleg01.L'], hipR = hd['upperleg01.R']; this.legLen = Math.hypot(...[0, 1, 2].map(i => hd['lowerleg01.L'][i] - hipL[i])) + Math.hypot(...[0, 1, 2].map(i => hd['foot.L'][i] - hd['lowerleg01.L'][i])); this.hip = new THREE.Vector3((hipL[0] + hipR[0]) / 2 - hd.root[0], (hipL[1] + hipR[1]) / 2 - hd.root[1], (hipL[2] + hipR[2]) / 2 - hd.root[2]); this.rootRest = this.B.root.position.clone(); for (const n in this.B) this.cur[n] = new THREE.Quaternion();
     this.off = new THREE.Vector3(); this.offT = new THREE.Vector3(); this.tilt = new THREE.Quaternion(); this.tiltT = new THREE.Quaternion();

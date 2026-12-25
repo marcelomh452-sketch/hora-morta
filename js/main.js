@@ -12,8 +12,9 @@ const SFX = 'chuva chuva_dentro amb1 amb2 amb3 amb4 tensao agudo relogio estatic
 let cfg = { tier: null, sens: 1, vol: 1, lum: 1 }; try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem('horamorta_cfg') || '{}') }; } catch (e) { }
 const saveCfg = () => { try { localStorage.setItem('horamorta_cfg', JSON.stringify(cfg)); } catch (e) { } };
 C.Q.tier = cfg.tier ?? (!C.iOS && (navigator.hardwareConcurrency || 4) >= 8 ? 2 : 1);
+const perf = (() => { try { return JSON.parse(localStorage.getItem('horamorta_perf') || '{}'); } catch (e) { return {}; } })(); if (cfg.tier === null || cfg.tier === undefined) C.Q.leve = Math.max(C.Q.leve, perf.leve || 0); if (cfg.tier === 0) C.Q.leve = 2; if (cfg.tier === 2) C.Q.leve = C.iOS ? 1 : 0;
 // se a página morreu carregando da última vez, volta mais leve
-const MK = 'horamorta_abrindo'; try { const n = +localStorage.getItem(MK) || 0; if (n) { C.Q.mem = Math.min(2, C.Q.mem + n); if (n > 1 || C.iOS) C.Q.tier = 0; } localStorage.setItem(MK, n + 1); } catch (e) { } P.sens = cfg.sens; const setLum = () => fx.exposure = 1.75 * cfg.lum; setLum();
+const MK = 'horamorta_abrindo'; try { const n = +localStorage.getItem(MK) || 0; if (n) { C.Q.mem = Math.min(2, C.Q.mem + n); if (n > 1 || C.iOS) C.Q.leve = 2; } localStorage.setItem(MK, n + 1); } catch (e) { } P.sens = cfg.sens; const setLum = () => fx.exposure = 1.75 * cfg.lum; setLum();
 let running = false, paused = false, last = 0, T = 0, acc = 0, n = 0, slow = 0, title = true;
 const bar = f => { $('#lbar').style.transform = `scaleX(${f})`; };
 async function boot() {
@@ -25,11 +26,12 @@ async function boot() {
   for (const k in chars) { chars[k].place(0, 6); chars[k].show(); chars[k].update(.016); } WD.flash.intensity = 1; WD.updateWorld(.016, 1, P.pos); try { await C.renderer.compileAsync(scene, camera); } catch (e) { } C.draw(0); for (const k in chars) chars[k].show(false); W.showAll = false;
   for (const n of ['livia', 'elisa', 'avo']) chars[n].M.cloth?.color.set(0xf6e3c6);
   setTimeout(() => { try { localStorage.removeItem(MK); } catch (e) { } }, 9000);
+  if (perf.n && (perf.leve || 0) === C.Q.leve) sobe(Math.min(perf.n, 6)); quieto = 2;
   ST.reset(0); menuScene(); running = true; last = performance.now(); requestAnimationFrame(frame); $('#load').classList.add('off'); $('#menu').classList.add('on'); let s = null; try { s = JSON.parse(localStorage.getItem('horamorta')); } catch (e) { } if (s && s.ch > 1) { $('#bcont').style.display = ''; $('#bcont').textContent = 'Continuar: ' + ['', 'A chegada', 'Lívia', 'Três da manhã', 'As amarras', 'A busca', 'O exorcismo', 'A caçada', 'O nome'][s.ch]; $('#bcont').onclick = () => start(s.ch); }
 }
 function menuScene() { title = true; PL.setFlash(false); ui.hud(false); ui.hint('', 0); P.playing = false; fx.fade = 1; P.lock = P.lockLook = true; PL.placeP(0, 3.1, 0, .0); WD.setRoom('*', 0, .8); WD.setRoom('corr', .85); WD.setRoom('livia', .9); WD.flicker('corr', .3); const l = chars.livia; l.poss.value = .8; l.setPose(POSE.corner, { snap: 1, tilt: [0, 0, 0], off: [0, 0, 0] }).place(0, -6.9, 0).show(); l.sway = .4; W.doors.livia.open = W.doors.livia.target = 1.5; }
 async function start(ch) {
-  A.unlock(); try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch (e) { } A.predecode(); A.setMaster(cfg.vol * .95); $('#menu').classList.remove('on'); fx.fade = 0; P.fe = 1; P.hasFlash = P.hasCross = true; title = false; ST.S.ch = 0; await new Promise(r => setTimeout(r, 500)); run(ch);
+  A.unlock(); try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch (e) { } A.predecode(C.iOS ? 60000 : undefined); A.setMaster(cfg.vol * .95); $('#menu').classList.remove('on'); fx.fade = 0; P.fe = 1; P.hasFlash = P.hasCross = true; title = false; ST.S.ch = 0; await new Promise(r => setTimeout(r, 500)); run(ch);
 }
 const run = ch => ST.play(ch).catch(e => { console.error(e); ui.hint('Algo falhou. Recomeçando o capítulo…', 4); setTimeout(() => run(ST.S.ch || 1), 1500); });
 ST.S.onEnd = () => { ST.reset(0); menuScene(); $('#bcont').style.display = 'none'; $('#menu').classList.add('on'); };
@@ -48,16 +50,26 @@ export function step(dt) {
   const u = dst.material.uniforms; u.l.value.copy(WD.flash.position); u.d.value.copy(WD.flash.target.position).sub(WD.flash.position).normalize(); u.k.value = WD.flash.intensity / 30; u.s.value = innerHeight * .0042 * C.renderer.getPixelRatio();
   const tv = W.dyn.tv; if (tv) { if (!tv.scr) { const s = tv.scr = new THREE.Mesh(new THREE.PlaneGeometry(.40, .335), new THREE.ShaderMaterial({ uniforms: { t: W.time, k: { value: 0 }, ao: { value: 0 }, fd: { value: null }, gl: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 v;uniform float t,k,ao,gl;uniform sampler2D fd;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+t*3.)*43758.5453);}void main(){vec2 p=v*2.-1.;float r=smoothstep(1.,.9,max(abs(p.x),abs(p.y)));float n=h(floor(v*vec2(150.,110.)));float b=smoothstep(.1,.0,abs(fract(v.y+t*.3)-.5));float f=smoothstep(.36,.26,length((p-vec2(0.,.05))*vec2(1.25,1.)));float e=smoothstep(.09,.05,length((abs(p)-vec2(.13,.12))*vec2(1.,1.4)))+smoothstep(.12,.06,length((p+vec2(0.,.17))*vec2(1.,.8)));gl_FragColor=vec4(vec3(.62,.72,.82)*(n*(.8+b*.4)*(1.-f*.4*(.5+.5*sin(t*2.)))-e*.6*f)*r*k,1.);if(ao>.0){vec2 u=v;float ln=h(vec2(floor(v.y*110.),1.));u.x+=(ln-.5)*(.006+gl*.25*step(.6,ln))+gl*.06*sin(v.y*30.+t*20.);u.y=fract(u.y+gl*.3*sin(t*13.));vec3 q=texture2D(fd,u).rgb;float l=dot(q,vec3(.3,.55,.15));l=pow(l*7./(1.+l*5.),1.25);float sc=.82+.18*sin(v.y*690.);gl_FragColor=vec4(mix(gl_FragColor.rgb*.8,.55*vec3(.62,.78,.92)*(l*1.25+(n-.5)*.10)*sc*r*k,ao*(1.-gl*.6)),1.);}}', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); s.rotation.y = -Math.PI / 2; s.position.set(-.262, .262, -.068); tv.add(s); } tv.scr.material.uniforms.k.value = ST.S.tv ? 1.5 : 0; { const F = EX.X.feed, u = tv.scr.material.uniforms; u.ao.value = F.on; if (F.on) { u.fd.value = F.rt.texture; EX.feedTv(P); } } if (ST.S.tv && W.rooms.sala.cur < .1) { W.rooms.sala.u.value.w = 0; } }
 }
+// ---------- regulador: mantém liso em qualquer aparelho ----------
+const PASSOS = [() => C.viva.meia = 1, () => C.setRes(C.resScale * .86), () => C.viva.ao = 0, () => { C.viva.mato = .5; for (const I of W.mato || []) I.count = I.userData.n >> 1; }, () => C.setRes(C.resScale * .84), () => C.viva.gente = 0, () => C.viva.espelho = 0, () => C.setRes(C.resScale * .82), () => C.viva.facho = 0, () => C.setRes(C.resScale * .8)];
+const PK = 'horamorta_perf'; let nivel = 0, ms = [], quieto = 0, alvo = 1 / 46, ruins = 0, antes = 0; const sobe = k => { while (k-- > 0 && nivel < PASSOS.length) PASSOS[nivel++](); };
+function regula(raw) {
+  if (raw > .4 || document.visibilityState !== 'visible') return; if (quieto > 0) { quieto -= raw; return; } ms.push(raw); acc += raw; if (acc < 1.1 || ms.length < 8) return;
+  const q = ms.slice().sort((a, b) => a - b), med = q[q.length >> 1], p80 = q[q.length * .8 | 0]; ms = []; acc = 0;
+  // aparelho limitado a 30 quadros (modo pouca energia): passo firme em 33 ms não é lentidão
+  if (med > .0325 && med < .0345 && p80 < .036) { if (++ruins > 1 && nivel < 2) { sobe(1); ruins = 0; } return; }
+  if (med > alvo) { sobe(med > .05 ? 3 : med > .032 ? 2 : 1); quieto = .5; antes = med; try { localStorage.setItem(PK, JSON.stringify({ n: nivel, leve: nivel >= 6 ? Math.min(2, C.Q.leve + 1) : C.Q.leve })); } catch (e) { } }
+}
 function frame(now) {
   requestAnimationFrame(frame); if (!running || paused) { last = now; return; } const raw = (now - last) / 1000; last = now; const dt = clamp(raw, 0, .05); step(dt); C.draw(T);
-  acc += raw; n++; if (acc > 2) { const f = acc / n; if (f > .027 && C.resScale > .7 && document.visibilityState === 'visible') { slow++; if (slow > 1) { C.setRes(Math.max(.7, C.resScale * .9)); slow = 0; } } else slow = 0; acc = n = 0; }
+  regula(raw);
 }
 const setPause = v => { if (title) return; paused = v; $('#pause').classList.toggle('on', v); A.suspend(v); if (v) document.exitPointerLock?.(); };
 $('#bnew').onclick = () => start(1); $('#bpause').onclick = () => setPause(true); $('#bback').onclick = () => setPause(false); $('#brest').onclick = () => { setPause(false); P.fe = 1; run(ST.S.ch); }; $('#bquit').onclick = () => { setPause(false); ST.reset(0); A.stopLoops(.2); menuScene(); $('#menu').classList.add('on'); }; addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP') setPause(!paused); }); document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
 $('#rs').value = cfg.sens; $('#rs').oninput = e => { P.sens = cfg.sens = +e.target.value; saveCfg(); }; $('#rv').value = cfg.vol; $('#rv').oninput = e => { cfg.vol = +e.target.value; A.setMaster(cfg.vol * .95); saveCfg(); };
 $('#rl').value = cfg.lum; $('#rl').oninput = e => { cfg.lum = +e.target.value; setLum(); saveCfg(); };
-document.querySelectorAll('[data-q]').forEach(b => { b.classList.toggle('sel', +b.dataset.q === C.Q.tier); b.onclick = () => { cfg.tier = C.Q.tier = +b.dataset.q; saveCfg(); document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); C.setRes(1); const s = [512, 1024, 1536][C.Q.tier], sh = WD.flash.shadow; sh.mapSize.set(s, s); sh.map?.dispose(); sh.map = null; }; });
+document.querySelectorAll('[data-q]').forEach(b => { b.classList.toggle('sel', +b.dataset.q === C.Q.tier); b.onclick = () => { cfg.tier = C.Q.tier = +b.dataset.q; saveCfg(); document.querySelectorAll('[data-q]').forEach(x => x.classList.toggle('sel', x === b)); try { localStorage.removeItem(PK); } catch (e) { } C.setRes(1); const s = [512, 1024, 1536][C.Q.tier], sh = WD.flash.shadow; sh.mapSize.set(s, s); sh.map?.dispose(); sh.map = null; }; });
 $('#c').addEventListener('webglcontextlost', e => { e.preventDefault(); if (running) location.reload(); });
 document.addEventListener('touchstart', e => { if (!e.target.closest?.('button,input,label,.panel,#pause')) e.preventDefault(); }, { passive: false }); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchend', () => A.unlock(), { passive: true });
-window.G = { EX, MOC, C, W, WD, P, PL, A, ST, chars, POSE, start, step, run, get T() { return T; }, stop() { running = false; }, go() { running = true; } };
+window.G = { get nivel() { return nivel; }, EX, MOC, C, W, WD, P, PL, A, ST, chars, POSE, start, step, run, get T() { return T; }, stop() { running = false; }, go() { running = true; } };
 boot().then(() => window.ready = 1).catch(e => { console.error(e); $('#lmsg').textContent = 'Não consegui carregar: ' + e.message + '. Recarregue a página.'; });

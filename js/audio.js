@@ -16,7 +16,7 @@ export function unlock() {
 const raw = {};
 export async function fetchAudio(names) { await Promise.all(names.map(async n => { const b = await file('sons', n); if (b) raw[n] = b; else console.warn('som', n); })); }
 async function get(n) { if (buf[n]) return buf[n]; if (!raw[n] || !ctx) return null; const p = ctx.decodeAudioData(raw[n].slice(0)); buf[n] = await p; delete raw[n]; return buf[n]; }
-export function predecode() { return Object.keys(raw).reduce((p, n) => p.then(() => get(n)).catch(() => { }), Promise.resolve()); }
+export function predecode(max = 1e9) { return Object.keys(raw).filter(n => raw[n] && raw[n].byteLength < max).reduce((p, n) => p.then(() => get(n)).catch(() => { }), Promise.resolve()); }
 function panner(pos) { const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.4; p.rolloffFactor = 1.1; p.maxDistance = 40; setP(p, pos); return p; }
 function setP(p, v) { if (p.positionX) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; } else p.setPosition(v.x, v.y, v.z); }
 // toca um efeito. pos = Vector3 ou objeto 3D
