@@ -1,5 +1,5 @@
 // guarda o jogo no celular: depois da primeira vez abre sem internet
-const N='horamorta-e31c1c42';
+const N='horamorta-fdabbdf1';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil((async()=>{const k=(await caches.keys()).filter(x=>x.startsWith('horamorta-')&&x!==N);await Promise.all(k.map(x=>caches.delete(x)));await self.clients.claim();
   if(k.length)for(const c of await self.clients.matchAll({type:'window'}))c.navigate(c.url).catch(()=>{});})())); // versão nova: recarrega sozinho
