@@ -1,0 +1,1 @@
+{"name": "Hora Morta", "short_name": "Hora Morta", "lang": "pt-BR", "start_url": "./index.html", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#050506", "theme_color": "#050506", "icons": [{"src": "icone192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icone512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}

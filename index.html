@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Hora Morta</title>
+<meta name="claude:search" content="Hora Morta: jogo de terror em primeira pessoa no navegador, com modelos 3D realistas. O jogador é um padre exorcista chamado a um casarão em 1986; explora a casa à noite, reúne os objetos do ritual, foge de uma jovem possuída e tenta o exorcismo. Visual escuro à luz de lanterna e velas, vozes em português, toque ou teclado. Também: jogo do padre, exorcismo, casa mal-assombrada.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone180.png"><link rel="icon" href="icone192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Hora Morta"><meta name="theme-color" content="#050506">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+Double+Pica+SC&family=IM+Fell+DW+Pica:ital@0;1&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"./js/lib/three.module.js","three/addons/objects/Reflector.js":"./js/lib/Reflector.js"}}</script>
+<style>
+:root{color-scheme:dark;--osso:#d9d2c3;--cinza:#8f8779;--vela:#d9a45a;--sangue:#8a1512;--breu:#050506}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--breu);color:var(--osso);overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;font:500 17px/1.4 'Alegreya Sans',system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:none}button:focus-visible{outline:2px solid var(--vela);outline-offset:3px}
+.full{position:fixed;inset:0;display:none}.full.on{display:flex}
+h1{font:400 min(17vw,27vh,132px)/.86 'IM Fell Double Pica SC',Georgia,serif;margin:0;color:var(--osso);letter-spacing:-.01em;text-shadow:0 0 40px #000}
+/* carregamento e menu */
+#load{position:fixed;inset:0;background:var(--breu);display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(28px,6vw) max(28px,8vh);z-index:30;transition:opacity 1.6s;gap:14px}#load.off{opacity:0;pointer-events:none}
+#load i{display:block;height:2px;background:#2a2622;overflow:hidden}#lbar{display:block;height:100%;background:var(--vela);transform-origin:left;transform:scaleX(0);transition:transform .3s}
+#lmsg{color:var(--cinza);margin:0}
+#menu{z-index:20;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:6px;padding:24px max(28px,6vw) max(22px,6vh);background:linear-gradient(90deg,#000c,#0004 55%,#0000)}
+#menu p{margin:6px 0 14px;max-width:36ch;color:#b8b0a1;font:400 18px/1.35 'IM Fell DW Pica',Georgia,serif}
+.op{display:block;padding:9px 0;min-height:44px;font:400 24px/1.1 'IM Fell DW Pica',Georgia,serif;text-align:left;color:var(--osso)}.op:hover{color:var(--vela)}
+#menu small{color:var(--cinza);font-size:14px;max-width:60ch}
+/* jogo */
+.g{position:fixed;opacity:0;pointer-events:none;transition:opacity .5s}.hud .g{opacity:1}.hud button.g{pointer-events:auto}
+#fe{left:max(16px,env(safe-area-inset-left));top:14px;width:22px;height:34px;--f:1}
+#fe svg{position:absolute;inset:0;width:100%;height:100%}#fe .b{opacity:.22}#fe .a{clip-path:inset(calc((1 - var(--f))*100%) 0 0 0)}#fe.low .a{color:#c03a2c;animation:pl .9s infinite}@keyframes pl{50%{opacity:.45}}
+#goal{position:fixed;left:max(54px,calc(env(safe-area-inset-left) + 50px));top:17px;max-width:min(50vw,560px);font-size:17px;line-height:1.25;opacity:0;transition:opacity .8s;pointer-events:none;text-shadow:0 1px 5px #000,0 0 2px #000}#goal.on{opacity:.95}
+#bpause{right:max(12px,env(safe-area-inset-right));top:8px;width:46px;height:46px}#bpause::before,#bpause::after{content:'';position:absolute;top:14px;width:4px;height:17px;background:var(--osso);opacity:.55}#bpause::before{left:16px}#bpause::after{right:16px}
+#bskip{position:fixed;right:max(66px,calc(env(safe-area-inset-right) + 60px));top:10px;min-height:44px;padding:0 16px;display:flex;align-items:center;gap:9px;background:#0b0a09b8;border:1px solid #d9d2c340;border-radius:3px;font-size:16px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:7}#bskip.on{opacity:.9;pointer-events:auto}#bskip:active{border-color:var(--vela);color:var(--vela)}#bskip svg{width:15px;height:15px}
+#gira{display:none;color:var(--vela);font-size:16px;margin:10px 0 0}@media(orientation:portrait) and (pointer:coarse){#gira{display:block}}
+#hint{position:fixed;left:50%;top:19%;transform:translateX(-50%);max-width:min(84vw,560px);text-align:center;font:italic 400 20px/1.3 'IM Fell DW Pica',Georgia,serif;opacity:0;transition:opacity .6s;pointer-events:none;text-shadow:0 1px 6px #000,0 0 3px #000}#hint.on{opacity:1}
+#sub{position:fixed;left:50%;bottom:max(20px,5.5vh);transform:translateX(-50%);width:min(56vw,680px);text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;text-shadow:0 1px 5px #000,0 0 3px #000,0 0 14px #000;z-index:6}#sub.on{opacity:1}
+#who{font-size:15px;color:var(--vela);font-weight:700}#txt{font-size:20px;line-height:1.28;font-weight:500}#sub.dem #txt{font:400 25px/1.2 'IM Fell DW Pica',Georgia,serif;color:#e2b9ae}#sub.dem #who{color:#b5372a}#sub.ghost #txt,#sub.letter #txt{font:italic 400 22px/1.3 'IM Fell DW Pica',Georgia,serif;color:#cfd6d6}#sub.letter{bottom:34vh}
+#act{position:fixed;left:50%;top:60%;transform:translate(-50%,0) scale(.96);padding:11px 22px;min-height:46px;background:#0b0a09c9;border:1px solid #d9d2c344;border-radius:3px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;overflow:hidden;--h:0;z-index:5}#act.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}#act::before{content:'';position:absolute;inset:0;background:var(--vela);opacity:.35;transform-origin:left;transform:scaleX(var(--h))}
+#joy{position:fixed;width:118px;height:118px;border-radius:50%;border:1px solid #d9d2c33a;transform:translate(-50%,-50%);opacity:0;pointer-events:none}#joy.on{opacity:1}#joyk{position:absolute;left:50%;top:50%;width:46px;height:46px;border-radius:50%;background:#d9d2c33d;transform:translate(-50%,-50%)}
+.bt{width:64px;height:64px;border-radius:50%;background:#0b0a098c;border:1px solid #d9d2c33d;display:grid;place-items:center}.bt svg{width:28px;height:28px;opacity:.85}.bt.dn{background:#d9a45a55;border-color:var(--vela)}
+#bcross{right:max(22px,calc(env(safe-area-inset-right) + 12px));bottom:92px;width:82px;height:82px}#bcross svg{width:36px;height:36px}#bflash{right:max(122px,calc(env(safe-area-inset-right) + 112px));bottom:66px}#brun{right:max(34px,calc(env(safe-area-inset-right) + 24px));bottom:18px}
+.needcross #bcross{animation:nc .5s infinite;border-color:#fff}@keyframes nc{50%{background:#d9a45acc}}
+/* painéis */
+#choice{position:fixed;inset:0;display:none;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:20px;background:radial-gradient(closest-side,#0009,#0003);z-index:8}#choice.on{display:flex}
+#ctitle{font:italic 400 21px 'IM Fell DW Pica',Georgia,serif;text-shadow:0 1px 6px #000}#clist{display:flex;flex-direction:column;gap:9px;width:min(88vw,540px)}#clist button{padding:13px 18px;min-height:48px;text-align:left;background:#0c0b0ae0;border:1px solid #d9d2c33a;border-radius:3px;font-size:18px;line-height:1.25}#clist button:hover,#clist button:active{border-color:var(--vela);background:#1c150ee8}
+#ctw{width:min(88vw,540px);height:3px}#ctime{height:100%;background:var(--sangue);transform-origin:left}
+#note{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000b;padding:16px;z-index:9}#note.on{display:flex}#paper{width:min(92vw,560px);max-height:92vh;overflow:auto;touch-action:pan-y;padding:24px 28px 18px;background:#b9a983 var(--papel) center/420px;background-blend-mode:multiply;color:#201810;box-shadow:0 20px 60px #000,inset 0 0 70px #4a35187a}#nt{font:400 26px/1.1 'IM Fell Double Pica SC',Georgia,serif;margin:0 0 10px}#nb{white-space:pre-line;font:400 19px/1.38 'IM Fell DW Pica',Georgia,serif}#ni{height:min(34vh,190px);background:center/contain no-repeat;margin-bottom:10px}#nclose{margin-top:12px;padding:10px 0;min-height:44px;font-weight:700;color:#4a1a10}
+#note.carve #paper{background:#3b2618 var(--tabua) center/300px;background-blend-mode:normal;color:#e0d5c0}#note.carve #nt{display:none}#note.carve #nclose{color:var(--vela)}
+#mash{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:center;padding-bottom:9vh;z-index:7;--k:0}#mash.on{display:flex}#mashb{position:relative;width:148px;height:148px;border-radius:50%;background:conic-gradient(var(--vela) calc(var(--k)*360deg),#1a1512cc 0);display:grid;place-items:center;font-weight:700;font-size:17px;line-height:1.1}#mashb::before{content:'';position:absolute;inset:8px;border-radius:50%;background:#0d0b0aee}#mashb span{position:relative;width:96px;text-align:center}#mashb:active{transform:scale(.94)}
+#card{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:9vw;font:400 clamp(24px,4.4vw,42px)/1.25 'IM Fell DW Pica',Georgia,serif;opacity:0;transition:opacity .8s;pointer-events:none;z-index:12;text-shadow:0 0 20px #000}#card.on{opacity:1}
+#pause{background:#050506ec;z-index:25;flex-direction:column;justify-content:center;align-items:flex-start;padding:18px max(28px,8vw);gap:2px;overflow:auto}#pause label{display:flex;gap:14px;align-items:center;min-height:44px;color:#b8b0a1}#pause input{accent-color:var(--vela);width:min(46vw,240px);height:30px}.q button{padding:9px 14px;min-height:44px;color:var(--cinza)}.q .sel{color:var(--vela);text-decoration:underline;text-underline-offset:5px}
+@media(max-height:480px){h1 br{display:none}h1{font-size:min(12vw,25vh)}#menu p{margin:4px 0 6px}}
+@media(orientation:landscape){#choice{align-items:flex-end;padding-right:max(26px,5vw);background:linear-gradient(270deg,#000a,#0000 62%)}#clist,#ctw{width:min(43vw,460px)}}
+@media(orientation:portrait){#choice{justify-content:flex-end;padding-bottom:7vh}#sub{width:88vw;bottom:calc(190px + 3vh)}#goal{max-width:66vw}#act{top:56%}h1{font-size:23vw}}
+@media(hover:hover) and (pointer:fine){#bcross,#bflash,#brun{display:none}}
+@media(prefers-reduced-motion:reduce){#fe.low .a,.needcross #bcross{animation:none}}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div id="load"><h1>Hora<br> Morta</h1><p id="lmsg">Carregando a casa. Use fones de ouvido.</p><i><b id="lbar"></b></i></div>
+<div id="menu" class="full"><h1>Hora<br> Morta</h1><p>Junho de 1986. Uma família manda buscar um padre. Você não atende esse chamado há três anos.</p><button class="op" id="bcont" style="display:none">Continuar</button><button class="op" id="bnew">Novo jogo</button><p id="instala" hidden>Para virar app: toque em Compartilhar e depois em "Adicionar à Tela de Início".</p><p id="gira">Vire o celular de lado para jogar.</p><small>Terror intenso: sustos, sangue, morte e luzes piscando. Melhor deitado, no escuro e com fones. No computador: WASD, mouse, E interage, C cruz, F lanterna.</small></div>
+<div id="fe" class="g"><svg class="b" viewBox="0 0 22 34" fill="currentColor"><path d="M9 0h4v9h9v4h-9v21H9V13H0V9h9z"/></svg><svg class="a" viewBox="0 0 22 34" fill="currentColor"><path d="M9 0h4v9h9v4h-9v21H9V13H0V9h9z"/></svg></div>
+<div id="goal"><span id="goalt"></span></div>
+<button id="bpause" class="g" aria-label="Pausar"></button>
+<button id="bskip"><span>Pular fala</span><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 2l7 6-7 6zM8 2l5 4.3V2h2v12h-2V9.700L8 14z"/></svg></button>
+<div id="hint" role="status"></div>
+<button id="act"><span id="actl"></span></button>
+<div id="joy"><div id="joyk"></div></div>
+<button id="bcross" class="g bt" aria-label="Erguer a cruz"><svg viewBox="0 0 22 34" fill="currentColor"><path d="M9 0h4v9h9v4h-9v21H9V13H0V9h9z"/></svg></button>
+<button id="bflash" class="g bt" aria-label="Lanterna"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 14l7-7 4 4-7 7zM10 7l3-4 8 8-4 3M17 3l1-1M20 6l2-1"/></svg></button>
+<button id="brun" class="g bt" aria-label="Correr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4" r="2"/><path d="M7 9l4-2 3 2-2 5 3 3v5M12 14l-3 4H5M14 9l2 3h3"/></svg></button>
+<div id="sub"><div id="who"></div><div id="txt"></div></div>
+<div id="choice"><div id="ctitle"></div><div id="clist"></div><div id="ctw"><div id="ctime"></div></div></div>
+<div id="mash"><button id="mashb"><span id="mashl"></span></button></div>
+<div id="note"><div id="paper" class="panel"><div id="ni"></div><h2 id="nt"></h2><div id="nb"></div><button id="nclose">Guardar</button></div></div>
+<div id="card"></div>
+<div id="pause" class="full"><button class="op" id="bback">Voltar ao jogo</button><button class="op" id="brest">Recomeçar o capítulo</button><button class="op" id="bquit">Sair para o menu</button><label>Sensibilidade <input id="rs" type="range" min=".4" max="2.2" step=".05"></label><label>Brilho <input id="rl" type="range" min=".6" max="2.4" step=".05"></label><label>Volume <input id="rv" type="range" min="0" max="1" step=".05"></label><div class="q">Gráficos <button data-q="0">Leve</button><button data-q="1">Médio</button><button data-q="2">Alto</button></div></div>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(()=>{const t=setInterval(async()=>{if(!window.ready||!navigator.serviceWorker.controller)return;clearInterval(t);for(const u of [location.href.split("#")[0],...new Set(performance.getEntriesByType("resource").map(e=>e.name).filter(n=>n.startsWith(location.origin)))])try{await fetch(u)}catch(e){}window.guardado=1},3000)}).catch(()=>{});if(/iP(hone|ad|od)/.test(navigator.userAgent)&&!navigator.standalone)document.getElementById("instala").hidden=false;</script>
+<script type="module" src="js/main.js"></script>
+</body></html>
