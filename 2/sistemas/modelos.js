@@ -1,0 +1,6 @@
+// MODELOS: troca peças pelo que está no catálogo, encaixando no tamanho da peça atual
+import { THREE, url } from './nucleo.js'; import { W, iluminaPorSonda } from './mundo.js'; import { CATALOGO } from '../modelos/catalogo.js';
+export async function troca(id, arquivo, { girar = 0, escala = 1 } = {}) {
+  const G = W.obj[id]; if (!G) throw Error('peça desconhecida: ' + id); const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), g = await new GLTFLoader().loadAsync(url('modelos/' + arquivo)), n = g.scene, r = G.rotation.clone(); G.rotation.set(0, 0, 0); G.updateWorldMatrix(true, true); const a = new THREE.Box3().setFromObject(G); n.rotation.y = girar * Math.PI / 180; const b = new THREE.Box3().setFromObject(n), s = (a.max.y - a.min.y) / (b.max.y - b.min.y) * escala; n.scale.setScalar(s); n.position.set((a.min.x + a.max.x) / 2 - G.position.x - (b.min.x + b.max.x) / 2 * s, a.min.y - G.position.y - b.min.y * s, (a.min.z + a.max.z) / 2 - G.position.z - (b.min.z + b.max.z) / 2 * s); G.clear(); G.add(n); G.rotation.copy(r); iluminaPorSonda(G, G.userData.sala); return G;
+}
+export async function aplicaCatalogo() { for (const m of CATALOGO) if (m.arquivo) try { await troca(m.id, m.arquivo, m); } catch (e) { console.warn('modelo', m.id, e.message); } }

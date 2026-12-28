@@ -1,0 +1,1 @@
+export const SIZES = {"sons": {"bytes": 815443, "partes": [["sons1.bin", 815443, 0]], "gz": false}, "texturas": {"bytes": 8895910, "partes": [["texturas1.bin", 7000000, 0], ["texturas2.bin", 1895910, 0]], "gz": false}, "modelos": {"bytes": 8173475, "partes": [["modelos1.bin", 7000000, 0], ["modelos2.bin", 1173475, 0]], "gz": true}};
