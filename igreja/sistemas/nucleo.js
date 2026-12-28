@@ -53,7 +53,7 @@ export function initRenderer(canvas) {
       if(ao>.0&&z<18.){vec3 a=vp(v+vec2(px.x,0.))-p,b=p-vp(v-vec2(px.x,0.)),c=vp(v+vec2(0.,px.y))-p,d=p-vp(v-vec2(0.,px.y));vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d;vec3 N=normalize(cross(dx,dy));
         float R=.30,rs=R*pj/z;rs=min(rs,.2);for(int i=0;i<${Q.leve ? 5 : 9};i++){float f=(float(i)+n0)/${Q.leve ? '5.' : '9.'},an=f*15.7+n0*6.28;vec2 o=vec2(cos(an),sin(an))*rs*(.12+.88*f)*vec2(px.x/px.y,1.);vec3 q=vp(v+o)-p;float l=dot(q,q);float fo=max(0.,1.-l/(R*R*1.6));occ+=max(0.,dot(q,N)-.012*z)/(l+.004)*fo*${Q.leve ? '.086' : '.048'};}occ=min(1.,occ*ao)*smoothstep(18.,12.,z);}
       vec3 air=vec3(0.);if(lk>.0001&&hs>.5){vec3 W=(cw*vec4(p,1.)).xyz,O=cw[3].xyz,D=W-O;float L=length(D);D/=L;float T=min(L,20.);const int K=${Q.leve ? 9 : 20};float st=T/float(K);float ph=.85+1.7*pow(max(dot(D,uSol),0.),4.)+.35*pow(max(-dot(D,uSol),0.),3.);
-        for(int i=0;i<K;i++){vec3 q=O+D*((float(i)+n0)*st);float dn=(q.z<17.4&&q.y<7.7&&((abs(q.x)<5.4&&q.z>-.6)||(abs(q.x)<3.3&&q.z>-7.3)))?1.:0.;if(dn<.5)continue;vec4 k=sM*vec4(q,1.);float sh=1.;if(all(greaterThan(k.xy,vec2(0.)))&&all(lessThan(k.xy,vec2(1.))))sh=texture(sm,vec3(k.xy,k.z-.0008));if(sh>.01)air+=vt(q)*sh*dn*(.55+.9*ns(q*1.3+vec3(time*.03,-time*.02,time*.02)))*st;}
+        for(int i=0;i<K;i++){vec3 q=O+D*((float(i)+n0)*st);float dn=(q.z<17.4&&q.y<7.7&&((abs(q.x)<5.4&&q.z>-.6)||(abs(q.x)<3.3&&q.z>-7.3)))?1.:0.;if(dn<.5)continue;vec4 k=sM*vec4(q,1.);float sh=1.;if(all(greaterThan(k.xy,vec2(0.)))&&all(lessThan(k.xy,vec2(1.))))sh=textureLod(sm,vec3(k.xy,k.z-.0008),0.);if(sh>.01)air+=vt(q)*sh*dn*(.55+.9*ns(q*1.3+vec3(time*.03,-time*.02,time*.02)))*st;}
         air*=lk*ph*sc;}
       gl_FragColor=vec4(air,occ);}`);
   airBlur = S({ t: { value: null }, dt: { value: null }, d: { value: new THREE.Vector2() }, nf: { value: new THREE.Vector2(.05, 140) } }, `varying vec2 v;uniform sampler2D t;uniform highp sampler2D dt;uniform vec2 d,nf;float Z(vec2 u){return nf.x*nf.y/(nf.y-(nf.y-nf.x)*texture2D(dt,u).r);}void main(){vec4 s=texture2D(t,v);float w=1.,z=Z(v);for(int i=-3;i<=3;i++){if(i==0)continue;vec2 u=v+d*float(i);float k=exp(-float(i*i)*.10)*step(abs(Z(u)-z),.06*z+.04);s+=texture2D(t,u)*k;w+=k;}gl_FragColor=s/w;}`);
@@ -129,12 +129,18 @@ async function pacote(n) {
 const EXT = { sons: '.mp3', texturas: '.webp', modelos: '.glb' };
 export async function file(d, n) { if (SIZES) return (await pacote(d)).get(n); const r = await fetch(url(d + '/' + n + (/\.\w+$/.test(n) ? '' : EXT[d]))); return r.ok ? r.arrayBuffer() : null; }
 export async function getBuf(p) { load.total++; const [d, n] = p.split('/'), b = await file(d, n.replace(/\.glb$/, '')); if (!b) throw Error('falta ' + p); tick(); return b; }
-const texCache = new Map();
+const texCache = new Map(), fila = [], VAZIA = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='; let ativas = 0;
+const anda = () => { while (ativas < (Q.mem ? 3 : 12) && fila.length) { ativas++; fila.shift()(() => { ativas--; anda(); }); } };
+export const soltaPacotes = () => { for (const k in PK) delete PK[k]; if (cv2d) cv2d.width = cv2d.height = 1; };
 export function tex(name, srgb = true, rep = true) {
   const key = name + srgb; if (texCache.has(key)) return texCache.get(key);
   const t = new THREE.Texture(); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = Q.leve ? 2 : 8; t.flipY = false; texCache.set(key, t); load.total++;
-  const im = new Image(); im.onload = () => { if (Q.mem) encolhe(t, im, name); else { t.image = im; t.needsUpdate = true; } tick(); }; im.onerror = () => { console.warn('textura', name); tick(); }; SIZES ? file('texturas', name).then(b => { const u = URL.createObjectURL(new Blob([b], { type: 'image/webp' })); im.addEventListener('load', () => setTimeout(() => URL.revokeObjectURL(u), 100)); im.src = u; }, im.onerror) : im.src = url('texturas/' + name + '.webp'); return t;
+  fila.push(fim => { // poucas de cada vez: abrir 120 imagens juntas derruba o Safari
+    const im = new Image(); let u = null; const acaba = () => { im.onload = im.onerror = null; if (u) URL.revokeObjectURL(u); if (Q.mem) im.src = VAZIA; tick(); fim(); };
+    im.onload = () => { try { if (Q.mem) encolhe(t, im, name); else { t.image = im; t.needsUpdate = true; } } catch (e) { console.warn('textura', name, e); } acaba(); }; im.onerror = () => { console.warn('textura', name); acaba(); };
+    if (SIZES) file('texturas', name).then(b => { u = URL.createObjectURL(new Blob([b], { type: 'image/webp' })); im.src = u; }).catch(() => im.onerror && im.onerror()); else im.src = url('texturas/' + name + '.webp');
+  }); anda(); return t;
 }
 const TA = { f: Float32Array, b: Int8Array, B: Uint8Array, H: Uint16Array, I: Uint32Array };
 export function unpack(buf) {

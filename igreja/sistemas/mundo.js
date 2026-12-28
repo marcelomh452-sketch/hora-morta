@@ -1,5 +1,5 @@
 // MUNDO: carrega a igreja, portas, luzes, chamas, colisão, alturas do piso e visibilidade por sala
-import { THREE, scene, camera, renderer, unpack, getBuf, tex, clamp, damp, lerp, rand, Q, viva, air, fx } from './nucleo.js';
+import { THREE, scene, camera, renderer, unpack, getBuf, tex, clamp, damp, lerp, rand, Q, viva, air, fx, iOS } from './nucleo.js';
 import { S, SALAS, dia, tempo, amb, lightmaps, material, vidro, luzMat } from './materiais.js';
 import { VT } from './vitral.js'; import { emitir } from './eventos.js'; import * as A from './som.js';
 const D = Math.PI / 180;
@@ -21,7 +21,7 @@ export async function carregaMundo() {
     const P = [], I = [], n = 32; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI, x = 3.24 * Math.cos(a), y = 5.02 + 1.75 * Math.sin(a); P.push(x, y, -7.3, x, y, -.42); if (i < n) { const k = i * 2; I.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x050302, side: THREE.DoubleSide })); o.castShadow = true; S.altar.g.add(o); }
   W.col = H.col.map(c => ({ ...c, on: true })); W.piso = H.piso; W.pontos = H.pontos;
   for (const p of H.portas) { const c = { x0: p.col[0], x1: p.col[1], z0: p.col[2], z1: p.col[3], y0: p.col[4], y1: p.col[5], on: true, porta: p.id }; W.col.push(c); W.portas[p.id] = { ...p, c, k: 0, alvo: 0, vel: 0, o: W.obj[p.id] }; }
-  sol = new THREE.DirectionalLight(0xffffff, 5.2); sol.color.setRGB(1, .76, .50); const d = new THREE.Vector3(...H.sol); VT.u.uSol.value.copy(d); sol.target.position.set(0, 3, 9.5); sol.position.copy(sol.target.position).addScaledVector(d, 60); sol.castShadow = true; const sc = sol.shadow.camera; Object.assign(sc, { left: -25, right: 25, top: 16, bottom: -16, near: 10, far: 110 }); sol.shadow.mapSize.set(...(Q.leve || Q.tier < 1 ? [3072, 2048] : Q.tier > 1 ? [5120, 3328] : [4096, 2560])); sol.shadow.bias = -.0006; sol.shadow.normalBias = .025; sol.shadow.radius = 1.6; sol.shadow.autoUpdate = false; scene.add(sol, sol.target); air.sol = sol;
+  sol = new THREE.DirectionalLight(0xffffff, 5.2); sol.color.setRGB(1, .76, .50); const d = new THREE.Vector3(...H.sol); VT.u.uSol.value.copy(d); sol.target.position.set(0, 3, 9.5); sol.position.copy(sol.target.position).addScaledVector(d, 60); sol.castShadow = true; const sc = sol.shadow.camera; Object.assign(sc, { left: -25, right: 25, top: 16, bottom: -16, near: 10, far: 110 }); sol.shadow.mapSize.set(...(Q.leve > 1 ? [1536, 1024] : iOS ? [2560, 1664] : Q.leve || Q.tier < 1 ? [3072, 2048] : Q.tier > 1 ? [5120, 3328] : [4096, 2560])); sol.shadow.bias = -.0006; sol.shadow.normalBias = .025; sol.shadow.radius = 1.6; sol.shadow.autoUpdate = false; scene.add(sol, sol.target); air.sol = sol;
   chamas(); amb.value.set(.42, .48, .55); mediaSalas();
 }
 function plana(m, G) { // estampas emolduradas: a luz vem do ar à frente delas
@@ -73,8 +73,8 @@ function visiveis(jog) {
 // ---------- reflexos por sala ----------
 let pm; export function reflexos(so) {
   pm ||= new THREE.PMREMGenerator(renderer); const v = W.fogo.I.visible, ov = SALAS.map(r => S[r].g.visible); W.fogo.I.visible = false; const l = so ? [so] : SALAS, m = [0, 0, 0, 0, 0, 0]; if (W.sombra) { atualizaSombra(); } for (const r of SALAS) S[r].g.visible = true; for (const q of W.soltos) q[0].visible = true;
-  for (const r of l) { const c = S[r].bc.value; sonda(c.x, c.y, c.z, null, m); const L = S[r].L.value, d = dia.value; S[r].med.value = Math.max(.012, r === 'ext' ? .5 * d.x + .02 * L : .4 * (m[0] * d.x + m[1] * d.y + m[2] * d.z) + .4 * L * (m[3] + m[4] + m[5])); const t = pm.fromScene(scene, 0, .06, 120, { size: Q.leve ? 64 : 128, position: c }); S[r].rt && S[r].rt.dispose(); S[r].rt = t; S[r].env = t.texture; }
-  for (const r of l) for (const x of S[r].mats) { x.envMap = S[r].env; x.needsUpdate = x.needsUpdate || false; } SALAS.forEach((r, i) => S[r].g.visible = ov[i]); W.fogo.I.visible = v; lastV = '';
+  for (const r of l) { const c = S[r].bc.value; sonda(c.x, c.y, c.z, null, m); const L = S[r].L.value, d = dia.value; S[r].med.value = Math.max(.012, r === 'ext' ? .5 * d.x + .02 * L : .4 * (m[0] * d.x + m[1] * d.y + m[2] * d.z) + .4 * L * (m[3] + m[4] + m[5])); if (!S[r].mats.length || Q.leve > 1 || (Q.leve && !/nave|altar/.test(r))) continue; S.ext.g.visible = r === 'ext' || !Q.leve; const t = pm.fromScene(scene, 0, .06, 120, { size: Q.leve ? 64 : 128, position: c }); S[r].rt && S[r].rt.dispose(); S[r].rt = t; S[r].env = t.texture; }
+  for (const r of l) if (S[r].env) for (const x of S[r].mats) { x.envMap = S[r].env; x.needsUpdate = x.needsUpdate || false; } SALAS.forEach((r, i) => S[r].g.visible = ov[i]); W.fogo.I.visible = v; lastV = '';
 }
 export function atualizaSombra() { const ov = SALAS.map(r => S[r].g.visible); for (const r of SALAS) S[r].g.visible = true; sol.shadow.needsUpdate = true; renderer.shadowMap.render ? 0 : 0; W.sombra--; W._ov = ov; }
 // ---------- momento do dia ----------

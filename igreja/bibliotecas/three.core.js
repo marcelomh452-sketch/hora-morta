@@ -50347,7 +50347,7 @@ class ImageBitmapLoader extends Loader {
 		 */
 		this.isImageBitmapLoader = true;
 
-		if ( typeof createImageBitmap === 'undefined' ) {
+		if ( true || typeof createImageBitmap === 'undefined' ) {
 
 			warn( 'ImageBitmapLoader: createImageBitmap() not supported.' );
 

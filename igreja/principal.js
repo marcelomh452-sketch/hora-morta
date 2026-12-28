@@ -3,12 +3,24 @@ import * as N from './sistemas/nucleo.js'; import { THREE, camera, scene, Q, viv
 import * as M from './sistemas/mundo.js'; import { W } from './sistemas/mundo.js'; import * as C from './sistemas/controle.js'; import { P } from './sistemas/controle.js'; import * as A from './sistemas/som.js'; import { exterior, N as NOITE } from './sistemas/exterior.js'; import { preparaIgreja, atualizaIgreja, LUGARES, poeHora } from './ambientes/igreja.js'; import { aplicaCatalogo } from './sistemas/modelos.js'; import { emitir, ouvir } from './sistemas/eventos.js'; import * as U from './sistemas/interface.js'; import { S } from './sistemas/materiais.js';
 const $ = s => document.querySelector(s), CFG = 'horamorta2_cfg', ler = () => { try { return JSON.parse(localStorage.getItem(CFG)) || {}; } catch (e) { return {}; } }, cfg = { tier: null, sens: 1, vol: 1, noite: 0, ...ler() }, grava = () => { try { localStorage.setItem(CFG, JSON.stringify(cfg)); } catch (e) { } };
 const toque = matchMedia('(pointer:coarse)').matches, qs = new URLSearchParams(location.search); Q.tier = cfg.tier ?? (toque ? 1 : 2); if (toque && Q.tier < 2) { Q.leve = Math.max(Q.leve, 1); Q.mem = Math.max(Q.mem, 1); } if (Q.tier === 0) Q.leve = 2;
+// se da última vez a página morreu no meio (memória do celular), volta em modo seguro
+const MARCA = 'horamorta2_abrindo', marca = v => { try { v ? localStorage.setItem(MARCA, v) : localStorage.removeItem(MARCA); } catch (e) { } }; let caiu = ''; try { caiu = localStorage.getItem(MARCA) || ''; } catch (e) { }
+if (caiu || qs.has('seguro')) { Q.tier = 0; Q.leve = 2; Q.mem = 2; }
+addEventListener('pagehide', () => marca('')); // saiu por conta própria: não foi queda
+let etapa = 'início'; const diz = t => { etapa = t; $('#msg').textContent = (caiu ? 'Modo seguro. ' : '') + t + '…'; marca(t); };
+const falha = e => { console.error(e); const m = e && (e.message || e.reason?.message || e) || 'erro'; $('#carga').classList.remove('off'); $('#msg').textContent = `Não consegui abrir a igreja (${etapa}): ${m}. Mande uma foto desta tela para quem te passou o jogo e toque aqui para tentar no modo seguro.`; $('#carga').onclick = () => { marca('falha'); location.reload(); }; marca(''); };
+addEventListener('error', e => { if (!window.pronto && e.message) falha(e); }); addEventListener('unhandledrejection', e => { if (!window.pronto) falha(e.reason); });
 const SONS = [...[1, 2, 3, 4, 5, 6].map(i => 'passo_madeira' + i), ...[1, 2, 3, 4, 5].flatMap(i => ['passo_pedra' + i, 'passo_terra' + i]), 'porta_abre', 'porta_fecha', 'porta_range', 'portao', 'passaros', 'grilos', 'vento', 'tique', 'sino', 'harmonio', 'agua', 'fosforo', 'sopro', 'clique', 'corda', 'pagina'];
 let jogando = false, last = 0, T = 0, parado = false; const FOTO = { x: 6.2, y: .75, z: 26.2, yaw: .40, p: .17 };
+const respira = () => new Promise(r => setTimeout(r, 30));
 async function boot() {
-  N.load.cb = k => $('#barra').style.transform = `scaleX(${k})`; N.initRenderer($('#c')); if (Q.tier === 0) N.setRes(.8);
-  try { await Promise.all([M.carregaMundo(), A.carregaSons(SONS)]); await exterior(); await aplicaCatalogo(); const e = preparaIgreja(); await texturas(); $('#msg').textContent = 'Acendendo as luzes…'; await new Promise(r => setTimeout(r, 30)); troca(cfg.noite, true); N.renderer.compile(scene, camera); await e; M.reflexos(); W.sujo = 0; } catch (e) { console.error(e); $('#msg').textContent = 'Não consegui abrir a igreja: ' + e.message + '. Recarregue a página.'; return; }
-  C.entradas(pausa); menu(); quadro(0); $('#carga').classList.add('off'); window.pronto = true; emitir('pronto');
+  try {
+    diz('Preparando a imagem'); N.load.cb = k => $('#barra').style.transform = `scaleX(${k})`; N.initRenderer($('#c')); if (Q.tier === 0) N.setRes(.8); if (Q.leve > 1) { viva.ao = 0; viva.facho = 0; }
+    $('#c').addEventListener('webglcontextlost', e => { e.preventDefault(); parado = true; falha(Error('o celular ficou sem memória de vídeo')); marca('vídeo'); });
+    diz('Baixando a igreja'); await Promise.all([M.carregaMundo(), A.carregaSons(SONS)]); diz('Plantando o quintal'); await exterior(); await aplicaCatalogo(); await preparaIgreja(); diz('Abrindo as texturas'); await texturas(); N.soltaPacotes(); await respira();
+    diz('Acendendo as luzes'); await respira(); troca(cfg.noite, true); W.sujo = 0; if (Q.leve) for (const r of ['nave', 'altar']) { M.reflexos(r); await respira(); } else M.reflexos(); W.sujo = 0; W.nr = W.noite; await respira(); diz('Últimos detalhes'); await respira();
+  } catch (e) { falha(e); return; }
+  C.entradas(pausa); menu(); quadro(0); $('#carga').classList.add('off'); window.pronto = true; emitir('pronto'); setTimeout(() => marca(''), 6000);
 }
 const texturas = () => new Promise(r => { const t0 = performance.now(), f = () => N.load.done >= N.load.total || performance.now() - t0 > 60000 ? r() : setTimeout(f, 60); f(); });
 function troca(n, q) { cfg.noite = n ? 1 : 0; grava(); NOITE.value = cfg.noite; M.momento(cfg.noite); poeHora(n ? 21.4 : 17.2); document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', +b.dataset.m === cfg.noite)); }
