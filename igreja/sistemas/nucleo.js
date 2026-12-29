@@ -9,7 +9,7 @@ Q.mem = iOS ? 1 : 0; Q.leve = iOS ? 1 : 0; // leve: 0 completo, 1 sombreadores b
 export const viva = { ao: 1, gente: 1, meia: 0, espelho: 1, mato: 1, facho: 1, n: 0 };
 
 let cv2d; function encolhe(t, im, name) {
-  const pr = /^p_/.test(name), aux = /_(n|o)$/.test(name), lm = /^luz_/.test(name); let m = lm ? 4096 : pr ? (aux ? 192 : 384) : aux ? 512 : /^(piso|m_retabulo|papeis|vitral)/.test(name) ? 1024 : 768; if (Q.mem > 1) m = lm ? 2048 : m >> 1;
+  const pr = /^p_/.test(name), aux = /_(n|o)$/.test(name), lm = /^luz_/.test(name); let m = lm ? 4096 : pr ? (aux ? 192 : 384) : aux ? 512 : /^(piso|m_retabulo|papeis|vitral|g_(mulher|homem|viuva|antonio|bode|sac|entidade)$|porta$)/.test(name) ? 1024 : /^g_/.test(name) ? 512 : 768; if (Q.mem > 1) m = lm ? 2048 : m >> 1;
   const k = Math.min(1, m / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k)); cv2d ||= document.createElement('canvas'); cv2d.width = w; cv2d.height = h; const c = cv2d.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(im, 0, 0, w, h);
   t.image = cv2d; t.needsUpdate = true; renderer.initTexture(t); t.image = { width: w, height: h }; mem.bytes += w * h * 4 * (t.generateMipmaps ? 1.33 : 1);
 }
@@ -24,13 +24,15 @@ export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x 
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020304);
 export const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 140);
+// tela muito larga e baixa (celular deitado com barra do aplicativo em cima): sem isto tudo encolhe. larga: 0 = campo de visão cheio, 1 = enquadra pela altura
+export const larga = { k: 0 }; { const up = camera.updateProjectionMatrix; camera.updateProjectionMatrix = function () { const f = this.fov, a = this.aspect; if (a > 1.8 && Math.abs(larga.k) > .001) { const t = Math.tan(f * .008726646) * Math.pow(1.8 / a, .66 * larga.k); this.fov = Math.atan(t) / .008726646; up.call(this); this.fov = f; } else up.call(this); }; }
 import { VT } from './vitral.js'; import { SIZES } from './pacotes.js';
 export let renderer, rt, bloomA, bloomB, post, fsq, blurMat, brightMat, airA, airB, airMat, airBlur;
-export const air = { sol: null, k: .02, fog: 0, fogC: new THREE.Color(), pre: null };
+export const air = { sol: null, k: .02, fog: 0, fogC: new THREE.Color(), pre: null, nevoa: null }; // nevoa: material que calcula a neblina do vazio no lugar dos raios de sol
 
 // ---------- pós-processamento ----------
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
-export const fx = { exposure: 1.0, fade: 1, grain: .022, vig: 1, ca: .0005, warp: 0, desat: .04, red: 0, blur: 0, flash: 0, pulse: 0, wb: 0 };
+export const fx = { exposure: 1.0, fade: 1, grain: .022, vig: 1, ca: .0005, warp: 0, desat: .04, red: 0, blur: 0, longe: 0, flash: 0, pulse: 0, mel: 0, wb: 0 };
 export function initRenderer(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = true;
@@ -48,7 +50,7 @@ export function initRenderer(canvas) {
     float ig(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
     float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
     float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-    vec3 vp(vec2 u){float d=texture2D(dt,u).r;vec4 p=pi*vec4(vec3(u,d)*2.-1.,1.);return p.xyz/p.w;}
+    vec3 vp(vec2 u){float d=texture2D(dt,u).r;if(d>.99999){vec2 k=px*2.;d=min(min(texture2D(dt,u+vec2(k.x,0.)).r,texture2D(dt,u-vec2(k.x,0.)).r),min(texture2D(dt,u+vec2(0.,k.y)).r,texture2D(dt,u-vec2(0.,k.y)).r));} /* fresta de um ponto: usa a parede do lado */ vec4 p=pi*vec4(vec3(u,d)*2.-1.,1.);return p.xyz/p.w;}
     void main(){vec3 p=vp(v);float z=-p.z;float n0=ig(gl_FragCoord.xy);float occ=0.;
       if(ao>.0&&z<18.){vec3 a=vp(v+vec2(px.x,0.))-p,b=p-vp(v-vec2(px.x,0.)),c=vp(v+vec2(0.,px.y))-p,d=p-vp(v-vec2(0.,px.y));vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d;vec3 N=normalize(cross(dx,dy));
         float R=.30,rs=R*pj/z;rs=min(rs,.2);for(int i=0;i<${Q.leve ? 5 : 9};i++){float f=(float(i)+n0)/${Q.leve ? '5.' : '9.'},an=f*15.7+n0*6.28;vec2 o=vec2(cos(an),sin(an))*rs*(.12+.88*f)*vec2(px.x/px.y,1.);vec3 q=vp(v+o)-p;float l=dot(q,q);float fo=max(0.,1.-l/(R*R*1.6));occ+=max(0.,dot(q,N)-.012*z)/(l+.004)*fo*${Q.leve ? '.086' : '.048'};}occ=min(1.,occ*ao)*smoothstep(18.,12.,z);}
@@ -57,18 +59,25 @@ export function initRenderer(canvas) {
         air*=lk*ph*sc;}
       gl_FragColor=vec4(air,occ);}`);
   airBlur = S({ t: { value: null }, dt: { value: null }, d: { value: new THREE.Vector2() }, nf: { value: new THREE.Vector2(.05, 140) } }, `varying vec2 v;uniform sampler2D t;uniform highp sampler2D dt;uniform vec2 d,nf;float Z(vec2 u){return nf.x*nf.y/(nf.y-(nf.y-nf.x)*texture2D(dt,u).r);}void main(){vec4 s=texture2D(t,v);float w=1.,z=Z(v);for(int i=-3;i<=3;i++){if(i==0)continue;vec2 u=v+d*float(i);float k=exp(-float(i*i)*.10)*step(abs(Z(u)-z),.06*z+.04);s+=texture2D(t,u)*k;w+=k;}gl_FragColor=s/w;}`);
-  post = S({ ar: { value: null }, dt: { value: null }, nf: { value: new THREE.Vector2(.05, 140) }, aon: { value: 0 }, wb: { value: 0 }, fs: { value: 0 }, bc: { value: new THREE.Color(1, .94, .82) }, fg: { value: 0 }, fc: { value: new THREE.Color() }, exp2: { value: 1 }, t: { value: null }, b: { value: null }, time: { value: 0 }, exposure: { value: 1 }, fade: { value: 1 }, grain: { value: 0 }, vig: { value: 1 }, ca: { value: 0 }, warp: { value: 0 }, desat: { value: 0 }, red: { value: 0 }, blur: { value: 0 }, flash: { value: 0 }, pulse: { value: 0 }, asp: { value: 1 } }, `
-    varying vec2 v;uniform sampler2D t,b,ar;uniform highp sampler2D dt;uniform vec2 nf;uniform vec3 bc,fc;uniform float wb,fs,aon,fg,exp2,time,exposure,fade,grain,vig,ca,warp,desat,red,blur,flash,pulse,asp;
+  post = S({ nv: { value: 0 }, ar: { value: null }, dt: { value: null }, nf: { value: new THREE.Vector2(.05, 140) }, aon: { value: 0 }, wb: { value: 0 }, fs: { value: 0 }, bc: { value: new THREE.Color(1, .94, .82) }, fg: { value: 0 }, fc: { value: new THREE.Color() }, exp2: { value: 1 }, t: { value: null }, b: { value: null }, time: { value: 0 }, exposure: { value: 1 }, fade: { value: 1 }, grain: { value: 0 }, vig: { value: 1 }, ca: { value: 0 }, warp: { value: 0 }, desat: { value: 0 }, red: { value: 0 }, blur: { value: 0 }, longe: { value: 0 }, flash: { value: 0 }, pulse: { value: 0 }, mel: { value: 0 }, asp: { value: 1 } }, `
+    varying vec2 v;uniform sampler2D t,b,ar;uniform highp sampler2D dt;uniform vec2 nf;uniform vec3 bc,fc;uniform float nv,wb,fs,aon,fg,exp2,time,exposure,fade,grain,vig,ca,warp,desat,red,blur,longe,flash,pulse,mel,asp;float nq(vec2 p);
     float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+    float nq(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
     vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
     void main(){vec2 u=v,c=v-.5;float r=dot(c,c);
       u=.5+c*(1.-pulse*.03*(1.-r*2.));
       u+=warp*.02*vec2(sin(v.y*9.+time*1.7)+.5*sin(v.y*23.-time*3.1),cos(v.x*8.+time*1.3));
+      float mv=0.,mb=0.;if(mel>.004){
+      // película de sangue no olho: massa mole que escorre em fios, com beirada grossa que entorta o que está atrás
+      vec2 q=vec2(v.x*asp,v.y),w=vec2(nq(q*2.3+vec2(0.,time*.05)),nq(q*2.3+vec2(7.,time*.05+3.)))-.5;float n1=nq(q*vec2(3.2,1.1)+w*1.3+vec2(0.,time*.10)),n2=nq(q*vec2(7.5,2.1)+w*2.+vec2(5.,time*.17));
+      // fios finos, quase retos, cada um no seu passo; a ponta é só um pouco mais cheia que o rastro
+      float fi=0.;for(int j=0;j<2;j++){float es=j==0?17.:29.,cx=q.x*es+float(j)*.37+(nq(vec2(floor(q.x*es),v.y*3.2))-.5)*.0,ci=floor(cx),c1=h(vec2(ci,3.+float(j))),c2=h(vec2(ci,8.+float(j)));if(c1<(j==0?.62:.80))continue;float pf=fract(time*(.020+.045*c2)+c1*7.)*1.55-.15,dx=abs(fract(cx)-.5-(c2-.5)*.4-(nq(vec2(ci*3.7,v.y*5.))-.5)*.16)/es,dy=pf*(.4+.6*c2)-(1.-v.y),la=(j==0?.0042:.0026)*(.6+.7*c2),g=la*mix(.35,1.,smoothstep(.30,.0,dy))*(1.+.55*smoothstep(.030,.006,dy))*smoothstep(-.006,.010,dy);fi=max(fi,smoothstep(g,g*.45,dx)*step(-.006,dy)*smoothstep(.95,.30,dy));}
+      float F=n1*.62+n2*.38+(.5-v.y)*.38+(r-.12)*.62,th=1.22-1.42*mel,e=F-th;mv=smoothstep(0.,.085,e);float fk=fi*smoothstep(.0,.12,mel);mv=max(mv,fk*.85);mb=smoothstep(.0,.03,mv)*smoothstep(.75,.15,mv);u+=vec2(w.x,w.y+.25)*.035*mv*(1.-.6*mv);}
       vec2 d=c*(ca+warp*.006+pulse*.004)*(1.+r*6.);
       vec3 k=vec3(texture2D(t,u+d).r,texture2D(t,u).g,texture2D(t,u-d).b);
-      if(blur>.01){vec3 s=k;for(int i=1;i<7;i++){float a=float(i)*2.4;vec2 o=vec2(cos(a),sin(a))*blur*.012*sqrt(float(i));s+=texture2D(t,u+o).rgb;}k=s/7.;}
-      float dz=texture2D(dt,u).r,z=nf.x*nf.y/(nf.y-(nf.y-nf.x)*dz);if(fg>0.)k=mix(k,fc,(1.-exp(-max(0.,z-28.)*fg))*(dz>.9999?0.:1.));if(aon>.5){vec4 a=texture2D(ar,u);k*=mix(vec3(1.),vec3(.16,.12,.10),a.a*.85);k+=a.rgb;}
-      vec3 bl=texture2D(b,u).rgb;k+=bl*.42*fs;
+      float bz=blur;if(longe>.01){float q_=texture2D(dt,u).r,z_=nf.x*nf.y/(nf.y-(nf.y-nf.x)*q_);bz+=longe*smoothstep(1.35,4.2,z_);}if(bz>.01){float tp=3.2/exposure;vec3 s=min(k,vec3(tp));float ro=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));for(int i=1;i<7;i++){float a=float(i)*2.4+ro;vec2 o=vec2(cos(a),sin(a))*bz*.012*sqrt(float(i));s+=min(texture2D(t,u+o).rgb,vec3(tp));}k=s/7.;}
+      float dz=texture2D(dt,u).r,z=nf.x*nf.y/(nf.y-(nf.y-nf.x)*dz);if(fg>0.)k=mix(k,fc,(1.-exp(-max(0.,z-28.)*fg))*(dz>.9999?0.:1.));if(nv>.5){vec2 sA=vec2(textureSize(ar,0)),gA=u*sA-.5,iA=floor(gA),fA=gA-iA;vec4 a=vec4(0.);float wA=0.;for(int i=0;i<4;i++){vec2 o=vec2(float(i-(i/2)*2),float(i/2)),q=(iA+o+.5)/sA;float zq=texture2D(dt,q).r;zq=nf.x*nf.y/(nf.y-(nf.y-nf.x)*zq);float w=(mix(1.-fA.x,fA.x,o.x)*mix(1.-fA.y,fA.y,o.y)+.02)/(.015+abs(zq-z)/z);a+=texture2D(ar,q)*w;wA+=w;}a/=wA;k=k*a.a+a.rgb;}else if(aon>.5){vec4 a=texture2D(ar,u);k*=mix(vec3(1.),vec3(.16,.12,.10),a.a*.85);k+=a.rgb;}
+      vec3 bl=texture2D(b,u).rgb;k+=bl*.42*fs;if(mv>0.){k=mix(k,k*vec3(.30,.010,.008)*(1.25-.5*mv)+vec3(.0042,.0001,.0001),mv*.96);k+=vec3(.012,.0030,.0026)*mb*smoothstep(.0,.2,mel);}
       k*=exposure*exp2*mix(vec3(1.),vec3(.86,1.0,1.36),wb);k=mix(vec3(dot(k,vec3(.3,.59,.11))),k,1.-desat);
       k*=mix(1.,smoothstep(1.05,.18,length(c*vec2(1.,.92))*1.18),vig*.5);
       k*=1.-red*.25*r*3.;k+=vec3(.30,.0,.0)*red*(r*r*1.6+.01);
@@ -79,6 +88,7 @@ export function initRenderer(canvas) {
   fsq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); fsq.frustumCulled = false;
   resize(); addEventListener('resize', resize);
 }
+export const previa = { t: { value: null }, rs: { value: new THREE.Vector2(0, 0) }, on: false, h: 0 }; let rtP, copiaMat; // quadro anterior em meia resolução: a refração do vidro lê daqui
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), fscene = new THREE.Scene();
 export let resScale = 1;
 export function setRes(s) { resScale = s; resize(); }
@@ -87,17 +97,19 @@ export function resize() {
   const pr = Math.min(devicePixelRatio || 1, Q.leve > 1 ? 1 : Q.leve ? 1.35 : [1, 1.5, 2.1][Q.tier]) * resScale;
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
   const W = Math.floor(w * pr), H = Math.floor(h * pr); rt.setSize(W, H); airA.setSize(W >> 1, H >> 1); airB.setSize(W >> 1, H >> 1);
-  bloomA.setSize(W >> 2, H >> 2); bloomB.setSize(W >> 2, H >> 2);
+  rtP && rtP.setSize(W >> 1, H >> 1); previa.h = H; previa.rs.value.set(rtP ? 1 / W : 0, 1 / H); bloomA.setSize(W >> 2, H >> 2); bloomB.setSize(W >> 2, H >> 2);
   camera.aspect = w / h; camera.userData.baseFov = w / h > 1 ? 62 : 78; camera.updateProjectionMatrix();
 }
-function pass(m, target) { fsq.material = m; if (!fsq.parent) fscene.add(fsq); renderer.setRenderTarget(target); renderer.render(fscene, ortho); }
+export function pass(m, target) { fsq.material = m; if (!fsq.parent) fscene.add(fsq); renderer.setRenderTarget(target); renderer.render(fscene, ortho); }
 export function draw(t) {
   air.pre && air.pre(); renderer.setRenderTarget(rt); renderer.render(scene, camera);
-  const L = air.sol, U = airMat.uniforms, aon = Q.tier > 0; post.uniforms.aon.value = aon ? 1 : 0; post.uniforms.dt.value = rt.depthTexture; post.uniforms.fs.value = 1; post.uniforms.fg.value = air.fog; post.uniforms.fc.value.copy(air.fogC); brightMat.uniforms.lim.value = fx.exposure;
+  const L = air.sol, U = airMat.uniforms, nv = air.nevoa, aon = Q.tier > 0 && !nv; post.uniforms.nv.value = nv ? 1 : 0; post.uniforms.aon.value = aon ? 1 : 0; post.uniforms.dt.value = rt.depthTexture; post.uniforms.fs.value = 1; post.uniforms.fg.value = air.fog; post.uniforms.fc.value.copy(air.fogC); brightMat.uniforms.lim.value = fx.exposure;
+  if (nv) { const u = nv.uniforms; u.dt.value = rt.depthTexture; u.pi.value.copy(camera.projectionMatrixInverse); u.cw.value.copy(camera.matrixWorld); pass(nv, airA); airBlur.uniforms.dt.value = rt.depthTexture; airBlur.uniforms.t.value = airA.texture; airBlur.uniforms.d.value.set(1 / airA.width, 0); pass(airBlur, airB); airBlur.uniforms.t.value = airB.texture; airBlur.uniforms.d.value.set(0, 1 / airA.height); pass(airBlur, airA); post.uniforms.ar.value = airA.texture; }
   if (aon) {
     U.dt.value = rt.depthTexture; const m = L && L.shadow.map; U.hs.value = m && m.depthTexture ? 1 : 0; if (U.hs.value) U.sm.value = m.depthTexture; U.pi.value.copy(camera.projectionMatrixInverse); U.cw.value.copy(camera.matrixWorld); if (L) { U.sM.value.copy(L.shadow.matrix); U.sc.value.copy(L.color).multiplyScalar(L.intensity); U.lk.value = viva.facho ? air.k : 0; } U.time.value = t % 1000; U.px.value.set(1 / airA.width, 1 / airA.height); U.pj.value = camera.projectionMatrix.elements[5] * .5; U.ao.value = viva.ao;
     pass(airMat, airA); airBlur.uniforms.dt.value = rt.depthTexture; airBlur.uniforms.t.value = airA.texture; airBlur.uniforms.d.value.set(1 / airA.width, 0); pass(airBlur, airB); airBlur.uniforms.t.value = airB.texture; airBlur.uniforms.d.value.set(0, 1 / airA.height); pass(airBlur, airA); post.uniforms.ar.value = airA.texture;
   }
+  if (previa.on) { if (!rtP) { rtP = new THREE.WebGLRenderTarget(rt.width >> 1, rt.height >> 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); previa.t.value = rtP.texture; copiaMat = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: VS, fragmentShader: 'varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}', depthTest: false, depthWrite: false }); previa.rs.value.set(1 / rt.width, 1 / rt.height); previa.h = rt.height; } copiaMat.uniforms.t.value = rt.texture; pass(copiaMat, rtP); }
   brightMat.uniforms.t.value = rt.texture; pass(brightMat, bloomA);
   for (let i = 0; i < (Q.leve ? 3 : 4); i++) { const e_ = 1 + i * .75;
     blurMat.uniforms.t.value = bloomA.texture; blurMat.uniforms.d.value.set(e_ / bloomA.width, 0); pass(blurMat, bloomB);

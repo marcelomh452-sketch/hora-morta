@@ -1,5 +1,5 @@
 // guarda o jogo: páginas e códigos vêm da internet quando há (até 4 s) e do guardado quando não há; pacotes pesados só baixam uma vez
-const N='hm2-igreja',V='c742eaa9';
+const N='hm2-igreja',V='7fe31dc9';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const x of await caches.keys())if(x.startsWith('hm2-')&&x!==N)await caches.delete(x);await self.clients.claim();})()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;const pesado=/\.(bin|png)$/.test(u.pathname);e.respondWith((async()=>{const c=await caches.open(N),g=await c.match(e.request,{ignoreSearch:true});if(pesado&&g)return g;

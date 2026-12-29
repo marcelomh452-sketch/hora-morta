@@ -1,12 +1,14 @@
 // MATERIAIS PBR + luz calculada: 'casca' (lightmap), 'vert' (luz por vértice) e 'amb' (vegetação)
 import { THREE, tex, Q } from './nucleo.js';
-import { VT } from './vitral.js';
+import { VT } from './vitral.js'; import { VL, GLV } from './vela.js';
 export const SALAS = ['nave', 'altar', 'conf', 'torre', 'corr', 'sacr', 'ext'];
 export const S = {}; // por sala: luz das lâmpadas, caixa do reflexo, reflexo
 const V = (x, y, z) => ({ value: new THREE.Vector3(x, y, z) });
 const CX = { nave: [-5.3, 0, 0, 5.3, 7.7, 17, 0, 2.2, 8], altar: [-3.2, .36, -7.2, 3.2, 6.5, 0, 0, 2.2, -2.6], conf: [-8.5, 0, 13.7, -5.9, 2.95, 16.9, -6.9, 1.5, 15.3], torre: [5.9, 0, 12.2, 8.7, 6.6, 17.2, 7.8, 2.4, 16.2], corr: [3.8, 0, -2.4, 7.5, 2.9, 1.9, 6.7, 1.5, -1.2], sacr: [3.8, 0, -7.6, 8.6, 3, -2.8, 6.4, 1.5, -5.6], ext: [-60, -.9, -60, 60, 50, 60, 2, 1.2, 23.5] };
 for (const r of SALAS) { const b = CX[r]; S[r] = { L: { value: 1 }, alvo: 1, b0: V(b[0], b[1], b[2]), b1: V(b[3], b[4], b[5]), bc: V(b[6], b[7], b[8]), med: { value: .3 }, env: null, mats: [], g: new THREE.Group() }; }
-export const dia = { value: new THREE.Vector3(1, 1, 1) }, tempo = { value: 0 }, amb = { value: new THREE.Vector3(.4, .45, .5) };
+export const molhado = { value: 0 }, dia = { value: new THREE.Vector3(1, 1, 1) }, diaS = { value: new THREE.Vector3(1, 1, 1), g: 1, a: 1 }, tempo = { value: 0 }, amb = { value: new THREE.Vector3(.4, .45, .5) };
+export const falha = { value: [new THREE.Vector4(-5.02, 2.93, 8.5, 0), new THREE.Vector4(5.02, 2.93, 12.2, 0), new THREE.Vector4(0, 5.38, 10.6, 0), new THREE.Vector4(-5.02, 2.93, 12.2, 0)] }; // lâmpadas que apagam de verdade: posição e quanto já apagou
+const FAL = 'uniform vec4 uFa[4];float falh(vec3 p){float k=1.;for(int i=0;i<4;i++){vec3 d=p-uFa[i].xyz;k*=1.-uFa[i].w*exp(-dot(d,d)*(i==2?.055:.16));}return k;}';
 export let lmD, lmL; export const lightmaps = () => { lmD = tex('luz_dia', false, false); lmL = tex('luz_lamp', false, false); VT.u.tV.value = tex('vitral', false, false); VT.u.tO.value = tex('oculo', false, false); };
 const C = THREE.ShaderChunk;
 const FB = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );directLight.color*=vt(vWp);').replace('( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '0').replace('( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )', '0').replace('vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', 'vec3 irradiance = vec3(0.);').replace('( NUM_HEMI_LIGHTS > 0 )', '0');
@@ -19,19 +21,21 @@ const GASTO = {
   piso: `{float n=vn(vWp.xz*.8)*.6+vn(vWp.xz*2.7)*.4,c=smoothstep(1.1,.2,abs(vWp.x))*smoothstep(-.8,.5,vWp.z);diffuseColor.rgb*=.84+.30*n+.10*c;}`,
   chao: `{float n=vn(vWp.xz*.45)*.6+vn(vWp.xz*1.9)*.4;diffuseColor.rgb*=.70+.55*n;}`
 };
+// gente: gira a cor só da roupa (x,y = cosseno e seno do matiz, z = saturação, w = claridade)
+const TOM = '{vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.59,.11));vec3 k=vec3(.57735);vec3 h=c*uRp.x+cross(k,c)*uRp.y+k*dot(k,c)*(1.-uRp.x);diffuseColor.rgb=mix(c,max(vec3(0.),mix(vec3(l),h,uRp.z)*uRp.w),vRp);}';
 export function luzMat(m, sala, modo, esc = [1, 1], o = {}) {
-  const R = S[sala], ga = o.gasto || '', E = !Q.leve && Q.tier > 0 || o.brilho; if (E && modo !== 'amb') R.mats.push(m); const us = { value: new THREE.Vector2(...esc) };
+  const vl = !!o.cubo || sala === 'sacr' || o.vela, R = S[sala], ga = o.gasto || '', E = !Q.leve && Q.tier > 0 || o.brilho; if (E && modo !== 'amb') R.mats.push(m); const us = { value: new THREE.Vector2(...esc) };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, VT.u, { uDia: dia, uL: R.L, uS: us, uB0: R.b0, uB1: R.b1, uBC: R.bc, uMed: R.med, uAmb: o.luz || amb, uT: tempo }, modo === 'casca' ? { lmD: { value: lmD }, lmL: { value: lmL } } : {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;uniform float uT;' + (modo === 'casca' ? 'attribute vec2 uv1;varying vec2 vLm;' : modo === 'vert' ? 'attribute vec4 colA,colB;varying vec3 vA,vB;' : ''))
-      .replace('#include <project_vertex>', '#include <project_vertex>\n{vec4 w_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nw_=instanceMatrix*w_;\n#endif\nvWp=(modelMatrix*w_).xyz;}' + (modo === 'casca' ? 'vLm=uv1;' : modo === 'vert' ? 'vA=colA.rgb;vB=colB.rgb;' : ''));
+    Object.assign(s.uniforms, VT.u, { uDia: sala === 'sacr' ? diaS : dia, uL: R.L, uS: us, uB0: R.b0, uB1: R.b1, uBC: R.bc, uMed: R.med, uAmb: o.luz || amb, uT: tempo }, sala === 'ext' ? { uMolh: molhado } : sala === 'nave' ? { uFa: falha } : {}, vl ? VL : {}, o.cubo ? { uCb: o.cubo, uRp: o.tom } : {}, modo === 'casca' ? { lmD: { value: lmD }, lmL: { value: lmL } } : {});
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;uniform float uT;' + (o.cubo ? 'attribute float roupa;varying float vRp;' : '') + (modo === 'casca' ? 'attribute vec2 uv1;varying vec2 vLm;' : modo === 'vert' ? 'attribute vec4 colA,colB;varying vec3 vA,vB;' : ''))
+      .replace('#include <project_vertex>', '#include <project_vertex>\n{vec4 w_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nw_=instanceMatrix*w_;\n#endif\nvWp=(modelMatrix*w_).xyz;}' + (o.cubo ? 'vRp=roupa;' : '') + (modo === 'casca' ? 'vLm=uv1;' : modo === 'vert' ? 'vA=colA.rgb;vB=colB.rgb;' : ''));
     if (o.vento) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{vec3 o=instanceMatrix[3].xyz;float k=position.y*position.y*' + o.vento + ';transformed.x+=(sin(uT*1.3+o.x*1.3+o.z*.7)*.05+sin(uT*3.1+o.z*3.)*.015)*k;transformed.z+=cos(uT*1.1+o.x)*.03*k;}').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(mix(normal,vec3(0.,1.,0.),.65));');
     if (o.planta) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal*=faceDirection;nonPerturbedNormal=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;' + VT.g + 'uniform vec3 uDia,uB0,uB1,uBC,uAmb;uniform float uL,uMed;uniform vec2 uS;float gOc=1.;' + (ga ? RU : '') + (modo === 'casca' ? 'uniform sampler2D lmD,lmL;varying vec2 vLm;' : modo === 'vert' ? 'varying vec3 vA,vB;' : ''))
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + (GASTO[ga] || '')).replace('#include <envmap_physical_pars_fragment>', EP)
-      .replace('#include <lights_fragment_begin>', FB + '\n' + (modo === 'amb' ? (o.luz ? 'irradiance+=uAmb*3.14159*(.75+.25*geometryNormal.y);' : 'irradiance+=uAmb*uDia*3.14159*(.55+.45*geometryNormal.y);') : `{vec3 a_=${modo === 'casca' ? 'texture2D(lmD,vLm).rgb' : 'vA'},b_=${modo === 'casca' ? 'texture2D(lmL,vLm).rgb' : 'vB'};a_=a_*a_*uS.x*uDia;b_=b_*b_*uS.y;b_=b_/(1.+b_*.75)*uL;vec3 t_=a_+b_;irradiance+=t_*3.14159;gOc=clamp(dot(t_,vec3(.4))/uMed,.05,1.25);}`));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;' + VT.g + 'uniform vec3 uDia,uB0,uB1,uBC,uAmb;uniform float uL,uMed;uniform vec2 uS;float gOc=1.;' + (o.cubo ? 'uniform vec3 uCb[6];uniform vec4 uRp;varying float vRp;' : '') + (ga ? RU : '') + (vl ? GLV.cab : '') + (sala === 'nave' ? FAL : '') + (sala === 'ext' ? 'uniform float uMolh;' : '') + (modo === 'casca' ? 'uniform sampler2D lmD,lmL;varying vec2 vLm;' : modo === 'vert' ? 'varying vec3 vA,vB;' : ''))
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + (GASTO[ga] || '') + (o.cubo ? TOM : '') + (sala === 'ext' ? 'diffuseColor.rgb*=1.-.34*uMolh;' : '')).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (sala === 'ext' ? '\nroughnessFactor=mix(roughnessFactor,.22,uMolh*.75);' : '')).replace('#include <envmap_physical_pars_fragment>', EP)
+      .replace('#include <lights_fragment_begin>', FB + '\n' + (vl ? GLV.luz : '') + (o.cera ? 'totalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.25,.6,diffuseColor.g)*uVc*vec3(1.,.8,.62)*(1.6*exp(-length(vWp-uVp)*24.)+.10);' : '') + (modo === 'amb' ? (o.cubo ? '{vec3 n_=normalize((vec4(normal,0.)*viewMatrix).xyz),q_=n_*n_;irradiance+=(q_.x*(n_.x>0.?uCb[0]:uCb[1])+q_.y*(n_.y>0.?uCb[2]:uCb[3])+q_.z*(n_.z>0.?uCb[4]:uCb[5]))*3.14159;}' : o.luz ? 'irradiance+=uAmb*3.14159*(.75+.25*geometryNormal.y);' : 'irradiance+=uAmb*uDia*3.14159*(.55+.45*geometryNormal.y);') : `{vec3 a_=${modo === 'casca' ? 'texture2D(lmD,vLm).rgb' : 'vA'},b_=${modo === 'casca' ? 'texture2D(lmL,vLm).rgb' : 'vB'};a_=a_*a_*uS.x*uDia;b_=b_*b_*uS.y;b_=b_/(1.+b_*.75)*uL${sala === 'nave' ? '*falh(vWp)' : ''};vec3 t_=a_+b_;irradiance+=t_*3.14159;gOc=clamp(dot(t_,vec3(.4))/uMed,.05,1.25);}`));
   };
-  m.customProgramCacheKey = () => ['luz', modo, ga, !!o.planta, !!o.luz, o.vento || 0, !!E].join('|'); return m;
+  m.customProgramCacheKey = () => ['luz', modo, ga, !!o.planta, !!o.luz, !!o.cubo, o.vento || 0, !!E, !!vl, sala === 'ext', sala === 'nave', !!o.cera].join('|'); return m;
 }
 // ---------- fichas dos materiais ----------
 const T = { azul: ['fachada', [.36, .56, .86], 'fachada'], ocre: ['reboco', [1.02, .80, .50], 'reboco'], fachada: ['fachada', [1.06, 1.04, 1.0], 'fachada'], reboco: ['reboco', [1.0, .985, 1.06], 'reboco'], piso: ['piso', [1, 1, 1], 'piso'], grama: ['grama', [.95, 1.0, .72], 'chao'], calcada: ['calcada', [1.1, 1.06, 1], 'chao'], terra: ['terra', [1, 1, 1], 'chao'], cimento: ['cimento', [1, 1, 1], 'chao'], lajota: ['lajota', [1, 1, 1], 'piso'], ladrilho: ['ladrilho', [1, 1, 1], 'piso'] };
@@ -48,9 +52,9 @@ export function material(nome, sala, modo, esc, H) {
   else if (/^(papeis|viasacra|relogio)$/.test(nome)) m = new THREE.MeshStandardMaterial({ map: tex(nome, true, false), roughness: nome === 'viasacra' ? .35 : .8 });
   else if (nome === 'renda') m = new THREE.MeshStandardMaterial({ map: tex('renda'), alphaTest: .4, side: THREE.DoubleSide, roughness: .95 });
   else if (nome === 'vidro') m = new THREE.MeshStandardMaterial({ color: '#cfd6d2', roughness: .06, metalness: 0, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide });
-  else if (nome === 'lampada') { m = new THREE.MeshBasicMaterial({ color: '#fff' }); S[sala].bulbo ||= []; S[sala].bulbo.push(m); cache.set(k, m); return m; }
+  else if (nome === 'lampada') { m = new THREE.MeshBasicMaterial({ color: '#fff' }); if (sala === 'nave') m.onBeforeCompile = s => { s.uniforms.uFa = falha; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFa;uniform vec4 uFa[4];').replace('#include <project_vertex>', '#include <project_vertex>\nvFa=1.;{vec3 q=(modelMatrix*vec4(transformed,1.)).xyz;for(int i=0;i<4;i++)vFa*=1.-.97*uFa[i].w*step(distance(q,uFa[i].xyz),i==2?1.1:.7);}'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFa;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vFa;'); }; S[sala].bulbo ||= []; S[sala].bulbo.push(m); cache.set(k, m); return m; }
   else { m = pbr(nome); if (nome === 'linho') m.side = THREE.DoubleSide; if (nome === 'forro') m.normalScale.multiplyScalar(.8); }
-  if (m.userData.g) o.gasto = m.userData.g; if (nome === 'piso') o.brilho = 1; luzMat(m, sala, modo, esc, o); m.shadowSide = THREE.DoubleSide; cache.set(k, m); return m;
+  if (/^(nave|altar)$/.test(sala)) o.vela = 1; if (m.userData.g) o.gasto = m.userData.g; if (nome === 'piso') o.brilho = 1; luzMat(m, sala, modo, esc, o); m.shadowSide = THREE.DoubleSide; cache.set(k, m); return m;
 }
 // vidro: aceso pelo céu quando visto de dentro; escuro e refletindo quando visto de fora
 export function vidro(tipo, sala, v) {
