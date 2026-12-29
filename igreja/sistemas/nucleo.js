@@ -41,7 +41,7 @@ export function initRenderer(canvas) {
   rt = new THREE.WebGLRenderTarget(8, 8, { ...o, samples: Q.tier > 0 && Q.leve < 2 ? (Q.leve ? 2 : 4) : 0 }); rt.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType); airA = new THREE.WebGLRenderTarget(8, 8, { ...o, depthBuffer: false }); airB = airA.clone();
   bloomA = new THREE.WebGLRenderTarget(8, 8, { ...o, depthBuffer: false }); bloomB = bloomA.clone();
   const S = (u, fs) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
-  brightMat = S({ t: { value: null }, lim: { value: 1 } }, 'varying vec2 v;uniform sampler2D t;uniform float lim;void main(){vec3 c=min(texture2D(t,v).rgb,vec3(14.));float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(.9,2.4,l*lim),1.);}');
+  brightMat = S({ t: { value: null }, lim: { value: 1 } }, 'varying vec2 v;uniform sampler2D t;uniform float lim;void main(){vec3 c=min(texture2D(t,v).rgb,vec3(14.));float l=max(c.r,max(c.g,c.b));{/* um ponto sozinho não vira bola de luz: o brilho não passa do que há em volta */vec2 x=1.6/vec2(textureSize(t,0));float n=0.;for(int i=0;i<4;i++){vec3 q=texture2D(t,v+x*(i<2?vec2(i<1?1.:-1.,.4):vec2(-.4,i<3?1.:-1.))).rgb;n=max(n,max(q.r,max(q.g,q.b)));}float m=n*1.6+.15;if(l>m){c*=m/l;l=m;}}gl_FragColor=vec4(c*smoothstep(.9,2.4,l*lim),1.);}');
   blurMat = S({ t: { value: null }, d: { value: new THREE.Vector2() } }, `varying vec2 v;uniform sampler2D t;uniform vec2 d;void main(){vec4 s=texture2D(t,v)*.227;
     s+=(texture2D(t,v+d*1.385)+texture2D(t,v-d*1.385))*.316;s+=(texture2D(t,v+d*3.231)+texture2D(t,v-d*3.231))*.0703;gl_FragColor=s;}`);
   // ar: sombra de contato + raios de sol coloridos pelos vitrais (lê o mapa de sombra do sol)

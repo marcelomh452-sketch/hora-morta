@@ -24,7 +24,7 @@ const GASTO = {
 // gente: gira a cor só da roupa (x,y = cosseno e seno do matiz, z = saturação, w = claridade)
 const TOM = '{vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.59,.11));vec3 k=vec3(.57735);vec3 h=c*uRp.x+cross(k,c)*uRp.y+k*dot(k,c)*(1.-uRp.x);diffuseColor.rgb=mix(c,max(vec3(0.),mix(vec3(l),h,uRp.z)*uRp.w),vRp);}';
 export function luzMat(m, sala, modo, esc = [1, 1], o = {}) {
-  const vl = !!o.cubo || sala === 'sacr' || o.vela, R = S[sala], ga = o.gasto || '', E = !Q.leve && Q.tier > 0 || o.brilho; if (E && modo !== 'amb') R.mats.push(m); const us = { value: new THREE.Vector2(...esc) };
+  const vl = !!o.cubo || sala === 'sacr' || sala === 'conf' || sala === 'corr' || o.vela, R = S[sala], ga = o.gasto || '', E = !Q.leve && Q.tier > 0 || o.brilho; if (E && modo !== 'amb') R.mats.push(m); const us = { value: new THREE.Vector2(...esc) };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, VT.u, { uDia: sala === 'sacr' ? diaS : dia, uL: R.L, uS: us, uB0: R.b0, uB1: R.b1, uBC: R.bc, uMed: R.med, uAmb: o.luz || amb, uT: tempo }, sala === 'ext' ? { uMolh: molhado } : sala === 'nave' ? { uFa: falha } : {}, vl ? VL : {}, o.cubo ? { uCb: o.cubo, uRp: o.tom } : {}, modo === 'casca' ? { lmD: { value: lmD }, lmL: { value: lmL } } : {});
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;uniform float uT;' + (o.cubo ? 'attribute float roupa;varying float vRp;' : '') + (modo === 'casca' ? 'attribute vec2 uv1;varying vec2 vLm;' : modo === 'vert' ? 'attribute vec4 colA,colB;varying vec3 vA,vB;' : ''))

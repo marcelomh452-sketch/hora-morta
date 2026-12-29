@@ -1,6 +1,6 @@
 // DIÁLOGOS: toca as falas do roteiro (roteiro/abertura.js), legenda, respostas do jogador e botão de pular.
 // A voz de cada fala é sons/fala_<id>.mp3. Trocou o arquivo, trocou a dublagem: o tempo da legenda acompanha o áudio sozinho.
-import * as A from './som.js'; import { P, treme } from './controle.js'; import { toca } from './interface.js'; import ROTEIRO from '../roteiro/abertura.js'; import LABIOS from '../animacoes/labios.js'; import MENINO from '../roteiro/menino.js'; import NOITE from '../roteiro/noite.js'; Object.assign(ROTEIRO.nomes, MENINO.nomes, NOITE.nomes);
+import * as A from './som.js'; import { P, treme } from './controle.js'; import { toca } from './interface.js'; import ROTEIRO from '../roteiro/abertura.js'; import LABIOS from '../animacoes/labios.js'; import MENINO from '../roteiro/menino.js'; import NOITE from '../roteiro/noite.js'; import CONV from '../roteiro/convidado.js'; Object.assign(ROTEIRO.nomes, MENINO.nomes, NOITE.nomes, CONV.nomes);
 const $ = s => document.querySelector(s); export { ROTEIRO };
 let atual = null, pausado = false, escolha = null, relogio = [];
 const espera = s => new Promise(r => relogio.push({ t: s, r }));
@@ -23,5 +23,5 @@ export function pergunta(ops) {
   const L = $('#opcoes'); L.textContent = ''; const nm = document.createElement('p'); nm.textContent = ROTEIRO.nomes.tomas; L.append(nm); const t0 = performance.now(); return new Promise(r => { escolha = i => { if (i >= ops.length || pausado || performance.now() - t0 < 350) return; escolha = null; const B = L.querySelectorAll('button'); B.forEach((b, j) => b.classList.add(j === i ? 'foi' : 'nao')); treme(8); setTimeout(() => { if (!escolha) L.classList.remove('on'); }, 380); r(ops[i]); }; ops.forEach((o, i) => { const b = document.createElement('button'), k = document.createElement('kbd'), s = document.createElement('span'); k.textContent = i + 1; s.textContent = o.t; b.style.animationDelay = .10 + i * .09 + 's'; b.append(k, s); toca(b, () => escolha?.(i)); L.append(b); }); L.classList.add('on'); });
 }
 export const emEscolha = () => !!escolha, emFala = () => !!atual;
-addEventListener('keydown', e => { if (e.repeat) return; const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (n !== undefined) escolha?.(n); if (e.code === 'KeyF' || e.code === 'Tab') { if (atual) e.preventDefault(); pula(); } });
+addEventListener('keydown', e => { if (e.repeat) return; const n = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (n !== undefined) escolha?.(n); if (e.code === 'KeyF' || e.code === 'Tab') { if (atual) e.preventDefault(); pula(); } });
 toca($('#pula'), pula);
