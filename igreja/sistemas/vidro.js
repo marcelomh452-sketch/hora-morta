@@ -39,7 +39,7 @@ export function vidroInteiro(v) {
 // o que se vê ao olhar para um vidro ainda no lugar (inteiro ou rachado)
 const PANO = `
   float suj(vec2 u,float uZ){float su=.05+.10*vn(u*3.1)*vn(u*17.)+.05*smoothstep(.55,.9,vn(u*vec2(5.,2.)+vn(u*9.)))*vn(u*vec2(70.,9.));float hx=abs(u.x-uZ),hy=u.y<1.6225?min(u.y-1.086,1.585-u.y):min(u.y-1.666,2.165-u.y),be=min(min(hx-.011,.458-hx),hy);return su+.55*exp(-max(0.,be)*(70.+60.*vn(u*31.)))+.16*exp(-max(0.,(u.y<1.6225?u.y-1.086:u.y-1.666))*16.)*(.4+.9*vn(u*vec2(23.,9.)));}
-  vec3 pano(vec3 w,vec3 vd,vec3 n,vec2 u,float uZ,vec2 ex,vec3 nr){vec2 of=(vec2(vn(u*vec2(9.,3.)),vn(u*vec2(7.,4.)+9.))-.5)*.035+ex;vec3 q=molha(u);of+=q.xy*vec2(1.,-1.)*.9;float mol=min(1.,q.z);vec3 c=quintal(vd,n,of)*vec3(.93,.975,.955);
+  vec3 pano(vec3 w,vec3 vd,vec3 n,vec2 u,float uZ,vec2 ex,vec3 nr){vec2 of=(vec2(vn(u*vec2(9.,3.)),vn(u*vec2(7.,4.)+9.))-.5)*.035+ex;vec3 q=molha(u);of+=q.xy*vec2(1.,-1.)*.9;float mol=min(1.,q.z);vec3 c=quintal(vd,n,of)*vec3(.93,.975,.955);{float n_=smoothstep(1.3,3.,uDia.b/max(uDia.r,1e-4));c=mix(c,mix(vec3(dot(c,vec3(.3,.59,.11))),c,.48)*.60,n_);}
    c=mix(c,c*vec3(.62,.66,.70)+.02*uDia,mol*.55);c+=mol*smoothstep(0.,.35,of.y+.02)*(.10*uDia+uRai*.25);
    vec2 on=(vec2(vn(u*vec2(4.,2.)),vn(u*vec2(3.,2.5)+5.))-.5)*.012;vec3 N=normalize(-nr+(abs(n.x)>.5?vec3(0.,on.y,on.x):vec3(on.x,on.y,0.)));float F=fres(max(.02,dot(N,-vd)));vec3 R=reflect(vd,N);
    float su=suj(u,uZ);vec3 v=uVp-w;float dv=dot(v,v);vec3 luzp=vec3(.30,.29,.25)*(uDia*.5+L*.13+uRai*.25)+vec3(.30,.27,.22)*uVc*.10/(dv+.05);c=mix(c,luzp,su);

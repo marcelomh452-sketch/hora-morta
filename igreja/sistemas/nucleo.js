@@ -1,4 +1,5 @@
 // NÚCLEO: renderizador, pós-processamento, ar com raios de sol e carregadores
+import { VL } from './vela.js';
 import * as THREE from 'three';
 export { THREE };
 export const Q = { tier: 2 };                    // qualidade: 0 baixa, 1 média, 2 alta
@@ -32,7 +33,8 @@ export const air = { sol: null, k: .02, fog: 0, fogC: new THREE.Color(), pre: nu
 
 // ---------- pós-processamento ----------
 const VS = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
-export const fx = { exposure: 1.0, fade: 1, grain: .022, vig: 1, ca: .0005, warp: 0, desat: .04, red: 0, blur: 0, longe: 0, flash: 0, pulse: 0, mel: 0, wb: 0 };
+export const po = { L: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -90, 0, 0)) }, c: { value: new THREE.Color(1, .58, .27) }, k: { value: 0 } }; // poeira no ar: halo em volta das lâmpadas
+export const fx = { frio: 0, exposure: 1.0, fade: 1, grain: .022, vig: 1, ca: .0005, warp: 0, desat: .04, red: 0, blur: 0, longe: 0, flash: 0, pulse: 0, mel: 0, wb: 0 };
 export function initRenderer(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = true;
@@ -45,8 +47,8 @@ export function initRenderer(canvas) {
   blurMat = S({ t: { value: null }, d: { value: new THREE.Vector2() } }, `varying vec2 v;uniform sampler2D t;uniform vec2 d;void main(){vec4 s=texture2D(t,v)*.227;
     s+=(texture2D(t,v+d*1.385)+texture2D(t,v-d*1.385))*.316;s+=(texture2D(t,v+d*3.231)+texture2D(t,v-d*3.231))*.0703;gl_FragColor=s;}`);
   // ar: sombra de contato + raios de sol coloridos pelos vitrais (lê o mapa de sombra do sol)
-  airMat = S({ dt: { value: null }, sm: { value: null }, pi: { value: new THREE.Matrix4() }, cw: { value: new THREE.Matrix4() }, sM: { value: new THREE.Matrix4() }, sc: { value: new THREE.Color() }, lk: { value: 0 }, time: { value: 0 }, px: { value: new THREE.Vector2() }, pj: { value: 1 }, ao: { value: 1 }, hs: { value: 0 }, ...VT.u }, `
-    varying vec2 v;uniform highp sampler2D dt;uniform highp sampler2DShadow sm;uniform mat4 pi,cw,sM;uniform vec3 sc;uniform float lk,time,pj,ao,hs;uniform vec2 px;${VT.g}
+  airMat = S({ dt: { value: null }, sm: { value: null }, pi: { value: new THREE.Matrix4() }, cw: { value: new THREE.Matrix4() }, sM: { value: new THREE.Matrix4() }, sc: { value: new THREE.Color() }, lk: { value: 0 }, time: { value: 0 }, px: { value: new THREE.Vector2() }, pj: { value: 1 }, ao: { value: 1 }, hs: { value: 0 }, uLa: po.L, uLc: po.c, uPo: po.k, uVp: VL.uVp, uVc: VL.uVc, uVs: VL.uVs, uVh: VL.uVh, ...VT.u }, `
+    varying vec2 v;uniform highp sampler2D dt;uniform highp sampler2DShadow sm;uniform mat4 pi,cw,sM;uniform vec3 sc;uniform float lk,time,pj,ao,hs;uniform vec2 px;uniform vec4 uLa[10];uniform vec3 uLc,uVp,uVc;uniform float uPo,uVh;uniform samplerCube uVs;${VT.g}
     float ig(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
     float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
     float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -57,10 +59,13 @@ export function initRenderer(canvas) {
       vec3 air=vec3(0.);if(lk>.0001&&hs>.5){vec3 W=(cw*vec4(p,1.)).xyz,O=cw[3].xyz,D=W-O;float L=length(D);D/=L;float T=min(L,20.);const int K=${Q.leve ? 9 : 20};float st=T/float(K);float ph=.85+1.7*pow(max(dot(D,uSol),0.),4.)+.35*pow(max(-dot(D,uSol),0.),3.);
         for(int i=0;i<K;i++){vec3 q=O+D*((float(i)+n0)*st);float dn=(q.z<17.4&&q.y<7.7&&((abs(q.x)<5.4&&q.z>-.6)||(abs(q.x)<3.3&&q.z>-7.3)))?1.:0.;if(dn<.5)continue;vec4 k=sM*vec4(q,1.);float sh=1.;if(all(greaterThan(k.xy,vec2(0.)))&&all(lessThan(k.xy,vec2(1.))))sh=textureLod(sm,vec3(k.xy,k.z-.0008),0.);if(sh>.01)air+=vt(q)*sh*dn*(.55+.9*ns(q*1.3+vec3(time*.03,-time*.02,time*.02)))*st;}
         air*=lk*ph*sc;}
+      if(uPo>.0001){vec3 O=cw[3].xyz,D=(cw*vec4(p,1.)).xyz-O;float L=min(length(D),40.);D/=max(length(D),1e-4);
+        for(int i=0;i<10;i++){if(uLa[i].w<.002)continue;vec3 o=O-uLa[i].xyz;float b=dot(o,D),h=sqrt(max(dot(o,o)-b*b,.0040));air+=uLc*uLa[i].w*uPo*(atan((L+b)/h)-atan(b/h))/h;}
+        if(uVh>.01&&uVc.r>.004){vec3 o=O-uVp;float b=dot(o,D),h=sqrt(max(dot(o,o)-b*b,.0016)),t0=atan(b/h),t1=atan((L+b)/h),s=0.;for(int i=0;i<${Q.leve ? 4 : 8};i++){vec3 q=o+D*(h*tan(mix(t0,t1,(float(i)+n0)/${Q.leve ? '4.' : '8.'}))-b);float l=length(q);s+=step(l-.06,textureLod(uVs,q,0.).r*26.)*(.55+.9*ns((q+uVp)*2.1+vec3(time*.05,-time*.03,time*.04)))*smoothstep(9.,3.,l);}air+=uVc*uVh*uPo*1.7*s/${Q.leve ? '4.' : '8.'}*(t1-t0)/h;}}
       gl_FragColor=vec4(air,occ);}`);
   airBlur = S({ t: { value: null }, dt: { value: null }, d: { value: new THREE.Vector2() }, nf: { value: new THREE.Vector2(.05, 140) } }, `varying vec2 v;uniform sampler2D t;uniform highp sampler2D dt;uniform vec2 d,nf;float Z(vec2 u){return nf.x*nf.y/(nf.y-(nf.y-nf.x)*texture2D(dt,u).r);}void main(){vec4 s=texture2D(t,v);float w=1.,z=Z(v);for(int i=-3;i<=3;i++){if(i==0)continue;vec2 u=v+d*float(i);float k=exp(-float(i*i)*.10)*step(abs(Z(u)-z),.06*z+.04);s+=texture2D(t,u)*k;w+=k;}gl_FragColor=s/w;}`);
-  post = S({ nv: { value: 0 }, ar: { value: null }, dt: { value: null }, nf: { value: new THREE.Vector2(.05, 140) }, aon: { value: 0 }, wb: { value: 0 }, fs: { value: 0 }, bc: { value: new THREE.Color(1, .94, .82) }, fg: { value: 0 }, fc: { value: new THREE.Color() }, exp2: { value: 1 }, t: { value: null }, b: { value: null }, time: { value: 0 }, exposure: { value: 1 }, fade: { value: 1 }, grain: { value: 0 }, vig: { value: 1 }, ca: { value: 0 }, warp: { value: 0 }, desat: { value: 0 }, red: { value: 0 }, blur: { value: 0 }, longe: { value: 0 }, flash: { value: 0 }, pulse: { value: 0 }, mel: { value: 0 }, asp: { value: 1 } }, `
-    varying vec2 v;uniform sampler2D t,b,ar;uniform highp sampler2D dt;uniform vec2 nf;uniform vec3 bc,fc;uniform float nv,wb,fs,aon,fg,exp2,time,exposure,fade,grain,vig,ca,warp,desat,red,blur,longe,flash,pulse,mel,asp;float nq(vec2 p);
+  post = S({ frio: { value: 0 }, nv: { value: 0 }, ar: { value: null }, dt: { value: null }, nf: { value: new THREE.Vector2(.05, 140) }, aon: { value: 0 }, wb: { value: 0 }, fs: { value: 0 }, bc: { value: new THREE.Color(1, .94, .82) }, fg: { value: 0 }, fc: { value: new THREE.Color() }, exp2: { value: 1 }, t: { value: null }, b: { value: null }, time: { value: 0 }, exposure: { value: 1 }, fade: { value: 1 }, grain: { value: 0 }, vig: { value: 1 }, ca: { value: 0 }, warp: { value: 0 }, desat: { value: 0 }, red: { value: 0 }, blur: { value: 0 }, longe: { value: 0 }, flash: { value: 0 }, pulse: { value: 0 }, mel: { value: 0 }, asp: { value: 1 } }, `
+    varying vec2 v;uniform sampler2D t,b,ar;uniform highp sampler2D dt;uniform vec2 nf;uniform vec3 bc,fc;uniform float frio,nv,wb,fs,aon,fg,exp2,time,exposure,fade,grain,vig,ca,warp,desat,red,blur,longe,flash,pulse,mel,asp;float nq(vec2 p);
     float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float nq(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
     vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
@@ -76,9 +81,9 @@ export function initRenderer(canvas) {
       vec2 d=c*(ca+warp*.006+pulse*.004)*(1.+r*6.);
       vec3 k=vec3(texture2D(t,u+d).r,texture2D(t,u).g,texture2D(t,u-d).b);
       float bz=blur;if(longe>.01){float q_=texture2D(dt,u).r,z_=nf.x*nf.y/(nf.y-(nf.y-nf.x)*q_);bz+=longe*smoothstep(1.35,4.2,z_);}if(bz>.01){float tp=3.2/exposure;vec3 s=min(k,vec3(tp));float ro=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));for(int i=1;i<7;i++){float a=float(i)*2.4+ro;vec2 o=vec2(cos(a),sin(a))*bz*.012*sqrt(float(i));s+=min(texture2D(t,u+o).rgb,vec3(tp));}k=s/7.;}
-      float dz=texture2D(dt,u).r,z=nf.x*nf.y/(nf.y-(nf.y-nf.x)*dz);if(fg>0.)k=mix(k,fc,(1.-exp(-max(0.,z-28.)*fg))*(dz>.9999?0.:1.));if(nv>.5){vec2 sA=vec2(textureSize(ar,0)),gA=u*sA-.5,iA=floor(gA),fA=gA-iA;vec4 a=vec4(0.);float wA=0.;for(int i=0;i<4;i++){vec2 o=vec2(float(i-(i/2)*2),float(i/2)),q=(iA+o+.5)/sA;float zq=texture2D(dt,q).r;zq=nf.x*nf.y/(nf.y-(nf.y-nf.x)*zq);float w=(mix(1.-fA.x,fA.x,o.x)*mix(1.-fA.y,fA.y,o.y)+.02)/(.015+abs(zq-z)/z);a+=texture2D(ar,q)*w;wA+=w;}a/=wA;k=k*a.a+a.rgb;}else if(aon>.5){vec4 a=texture2D(ar,u);k*=mix(vec3(1.),vec3(.16,.12,.10),a.a*.85);k+=a.rgb;}
+      float dz=texture2D(dt,u).r,z=nf.x*nf.y/(nf.y-(nf.y-nf.x)*dz);if(fg>0.)k=mix(k,fc,(1.-exp(-max(0.,z-28.)*fg))*(dz>.9999?0.:1.));if(nv>.5){vec2 sA=vec2(textureSize(ar,0)),gA=u*sA-.5,iA=floor(gA),fA=gA-iA;vec4 a=vec4(0.);float wA=0.;for(int i=0;i<4;i++){vec2 o=vec2(float(i-(i/2)*2),float(i/2)),q=(iA+o+.5)/sA;float zq=texture2D(dt,q).r;zq=nf.x*nf.y/(nf.y-(nf.y-nf.x)*zq);float w=(mix(1.-fA.x,fA.x,o.x)*mix(1.-fA.y,fA.y,o.y)+.02)/(.015+abs(zq-z)/z);a+=texture2D(ar,q)*w;wA+=w;}a/=wA;k=k*a.a+a.rgb;}else if(aon>.5){vec2 sA=vec2(textureSize(ar,0)),gA=u*sA-.5,iA=floor(gA),fA=gA-iA;vec4 a=vec4(0.);float wA=0.;for(int i=0;i<4;i++){vec2 o=vec2(float(i-(i/2)*2),float(i/2)),q=(iA+o+.5)/sA;float zq=texture2D(dt,q).r;zq=nf.x*nf.y/(nf.y-(nf.y-nf.x)*zq);float w=(mix(1.-fA.x,fA.x,o.x)*mix(1.-fA.y,fA.y,o.y)+.02)/(.03+abs(zq-z)/z);a+=texture2D(ar,q)*w;wA+=w;}a/=wA;k*=mix(vec3(1.),vec3(.16,.12,.10),a.a*.85);k+=a.rgb;}
       vec3 bl=texture2D(b,u).rgb;k+=bl*.42*fs;if(mv>0.){k=mix(k,k*vec3(.30,.010,.008)*(1.25-.5*mv)+vec3(.0042,.0001,.0001),mv*.96);k+=vec3(.012,.0030,.0026)*mb*smoothstep(.0,.2,mel);}
-      k*=exposure*exp2*mix(vec3(1.),vec3(.86,1.0,1.36),wb);k=mix(vec3(dot(k,vec3(.3,.59,.11))),k,1.-desat);
+      k*=exposure*exp2*mix(vec3(1.),vec3(.86,1.0,1.36),wb);k=mix(vec3(dot(k,vec3(.3,.59,.11))),k,1.-desat);if(frio>.01){float l_=dot(k,vec3(.3,.59,.11)),s_=1.-smoothstep(.0,.16,l_);k=mix(k,mix(vec3(l_),k,.62)*vec3(.72,.98,1.30),frio*s_);}
       k*=mix(1.,smoothstep(1.05,.18,length(c*vec2(1.,.92))*1.18),vig*.5);
       k*=1.-red*.25*r*3.;k+=vec3(.30,.0,.0)*red*(r*r*1.6+.01);
       float lu=dot(k,vec3(.3,.59,.11));k=aces(k*1.02);k=pow(k,vec3(1./2.2));k=mix(k,k*k*(3.-2.*k),.16);
