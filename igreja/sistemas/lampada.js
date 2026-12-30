@@ -13,7 +13,7 @@ export function arandelas() {
 }
 export function arandela(foco, k, dt, t) {
   const A = arandelas().filter(p => Math.abs(p.x) > 4); if (!A.length) return; let m = null, d = 1e9; for (const p of A) { const e = p.distanceTo(foco) - (p === at ? 1.4 : 0); if (e < d) { d = e; m = p; } }
-  if (m !== at) { f = Math.max(0, f - dt * 2.2); if (f <= 0 || !at) at = m; } else f = Math.min(1, f + dt * 1.6); const s = f * f * (3 - 2 * f) * k * (1 + .02 * Math.sin(t * 37) + .03 * Math.sin(t * 5.1)); lampada(at.x, at.y, at.z, s, t, 0, [1, .60, .285], 11, .5); return at;
+  if (m !== at) { f = Math.max(0, f - dt * 2.2); if (f <= 0 || !at) at = m; } else f = Math.min(1, f + dt * 1.6); const s = f * f * (3 - 2 * f) * k * (1 + .02 * Math.sin(t * 37) + .03 * Math.sin(t * 5.1)); lampada(at.x, at.y, at.z, s, t, 0, [1, .60, .285], 11, 1.5); return at;
 }
 // halo de todas as lâmpadas acesas da nave no ar empoeirado; segue a luz da sala
 import { po, fx, damp, camera } from './nucleo.js'; import { W as W_ } from './mundo.js'; const RUA = [[-5.6, 6.65, 30.5], [9.4, 6.65, 30.5]];
