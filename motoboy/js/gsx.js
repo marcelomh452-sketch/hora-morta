@@ -1,0 +1,27 @@
+// Suzuki GSX-R 750 (modelo enviado pelo jogador): peças móveis separadas, verniz, oclusão por vértice e sombra leve.
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {base,remendar,U} from './core.js';
+export const ANC_GSX={seat:[0,.765,-.30],grip:[.30,.845,.30],peg:[.245,.385,-.26],painel:[0,.95,.52],tilt:-.9,farol:[0,.79,.76],lant:[0,.955,-.885],seta:[[.335,1.035,.585],[.14,.95,-.87]],esp:[.35,1.045,.54],eixo:[[0,.288,.66],[0,.307,-.745]],dir:[0,.95,.34,.40],torso:.74,olho:[0,1.42,.05]};
+const carrega=async n=>{const r=await fetch(base+'m/'+n+'.glb');if(!r.ok)throw Error('Moto não carregou');const g=await new GLTFLoader().parseAsync(await r.arrayBuffer(),base);const o={};
+ g.scene.traverse(m=>{if(!m.isMesh)return;const s=m.geometry,q=new T.BufferGeometry,p=s.attributes.position,k=p.count,a=new Float32Array(k*3);for(let i=0;i<k;i++){a[i*3]=p.getX(i)*1.2;a[i*3+1]=p.getY(i)*1.2;a[i*3+2]=p.getZ(i)*1.2}q.setAttribute('position',new T.BufferAttribute(a,3));q.setAttribute('normal',s.attributes.normal);if(s.attributes.color)q.setAttribute('aC',s.attributes.color);if(s.attributes._rm)q.setAttribute('aR',s.attributes._rm);if(s.attributes.uv)q.setAttribute('uv',s.attributes.uv);q.setIndex(s.index);q.computeBoundingSphere();const[no,gr]=(m.userData.name||m.name).split('__');(o[no]=o[no]||{})[gr]=q});return o};
+let P=null,Le=null,tx=null;
+const tex=n=>new Promise((ok,no)=>new T.TextureLoader().load(base+'t/'+n,t=>{t.flipY=false;t.anisotropy=8;ok(t)},undefined,no));
+// nível integral (472 mil triângulos) no Ultra e no Cinematográfico; nos outros, tolerância de 0,2 mm
+export async function carregaGsx(alto){[P,Le,...tx]=await Promise.all([carrega(alto?'gsx_ultra':'gsx'),carrega('gsx_leve'),tex('gsx_lente.webp'),tex('gsx_pneu.webp')]);tx[0].colorSpace=T.SRGBColorSpace;
+ const e=P.corpo.espelho,p=e.attributes.position,uv=new Float32Array(p.count*2),L={};for(let i=0;i<p.count;i++){const s=p.getX(i)>0?1:-1,b=L[s]=L[s]||[9,9,-9,-9];b[0]=Math.min(b[0],p.getX(i));b[1]=Math.min(b[1],p.getY(i));b[2]=Math.max(b[2],p.getX(i));b[3]=Math.max(b[3],p.getY(i))}for(let i=0;i<p.count;i++){const b=L[p.getX(i)>0?1:-1];uv[i*2]=(p.getX(i)-b[0])/(b[2]-b[0]);uv[i*2+1]=(p.getY(i)-b[1])/(b[3]-b[1])}e.setAttribute('uv',new T.BufferAttribute(uv,2))}
+const mat=(tipo,uni)=>{const o={roughness:.4,metalness:0,envMapIntensity:1.15,side:T.DoubleSide};if(tipo==='tinta')Object.assign(o,{clearcoat:1,clearcoatRoughness:.035});if(tipo==='vidro')Object.assign(o,{transparent:true,depthWrite:false,side:T.DoubleSide,envMapIntensity:1.5});if(tipo==='lente')Object.assign(o,{map:tx[0],emissiveMap:tx[0],emissive:0xffffff,emissiveIntensity:.25});if(tipo==='pneu')o.map=tx[1];
+ const m=remendar(new T.MeshPhysicalMaterial(o),{key:'gsx'+tipo,def:{POROSO:tipo==='pneu'?'.6':'.0'},uniforms:uni});const a=m.onBeforeCompile;
+ m.onBeforeCompile=s=>{a(s);s.vertexShader='attribute vec4 aC,aR;varying vec4 vC_,vR_;varying vec3 vB_;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvC_=aC;vR_=aR;vB_=position;');
+  const cor={tinta:`{float ma=smoothstep(.45,.55,vC_.r);vec3 fl=floor(vB_*1400.);float h=fract(sin(dot(fl,vec3(12.98,78.23,37.71)))*43758.5);float pt=1.-smoothstep(1.2,4.,length(uCam-vW));diffuseColor.rgb=mix(vC_.rgb*vC_.rgb,uPint*(1.+pt*.55*step(.86,h)),ma);}`,lente:'',pneu:`{float g=diffuseColor.r;diffuseColor.rgb=vC_.rgb*vC_.rgb+g*.030;}`,vidro:`diffuseColor.rgb=vC_.rgb*vC_.rgb*.35;diffuseColor.a=vR_.y+(1.-vR_.y)*.75*pow(1.-abs(dot(normalize(uCam-vW),normalize(vWN))),4.);`,pecas:`diffuseColor.rgb=vC_.rgb*vC_.rgb;`}[tipo];
+  s.fragmentShader='varying vec4 vC_,vR_;varying vec3 vB_;\n'+(tipo==='tinta'?'uniform vec3 uPint;uniform float uPintR;\n':'')+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+cor)
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor='+(tipo==='tinta'?'uPintR+.06':tipo==='pecas'?'max(.06,vR_.x+(texture2D(uRuido,vB_.zy*5.).g-.5)*.10)':'vR_.x')+';')
+   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor='+(tipo==='tinta'?'.35*smoothstep(.45,.55,vC_.r)':tipo==='vidro'?'0.':'vR_.y')+';')
+   .replace('#include <aomap_fragment>','#include <aomap_fragment>\n{float ao=smoothstep(.02,.92,vC_.a);reflectedLight.indirectDiffuse*=ao;reflectedLight.indirectSpecular*=mix(ao*ao,1.,.06);reflectedLight.directDiffuse*=mix(.45,1.,ao);reflectedLight.directSpecular*=mix(.30,1.,ao);\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=ao;\n#endif\n}')};
+ const kk=m.customProgramCacheKey;m.customProgramCacheKey=()=>'gsx2'+tipo+kk.call(m);return m};
+let MS=null;const msh=()=>MS||(MS=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));
+// devolve os grupos: corpo, direcao, garfo, balanca, roda_d, roda_t
+export function criaGsx(){const u={uPint:{value:new T.Color('#b80c10')},uPintR:{value:.2}};const mt={};const me=t=>mt[t]||(mt[t]=mat(t,t==='tinta'?u:{}));const o={mat:me('tinta'),mats:mt};me('pneu').userData.u={};
+ for(const n in P){const g=new T.Group;for(const t in P[n]){const m=new T.Mesh(P[n][t],t==='espelho'?new T.MeshBasicMaterial({color:0x556068}):me(t));m.receiveShadow=true;m.castShadow=false;m.name=n+'_'+t;if(t==='vidro')m.renderOrder=3;if(t==='espelho')o.espelho=m;g.add(m)}
+  for(const t in Le[n]||{})if(!/vidro|espelho/.test(t)){const s=new T.Mesh(Le[n][t],msh());s.castShadow=true;s.name='sombra';g.add(s)}o[n]=g}
+ return o}

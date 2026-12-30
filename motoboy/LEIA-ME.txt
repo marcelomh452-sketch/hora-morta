@@ -1,0 +1,31 @@
+MOTOBOY: VIDA SOBRE RODAS
+
+Como rodar no computador
+O jogo usa módulos JavaScript, então precisa de um servidor local (abrir o index.html com dois cliques não funciona).
+1. Abra um terminal nesta pasta.
+2. Rode:  python -m http.server 8000   (ou: npx serve)
+3. Abra no navegador:  http://localhost:8000
+
+Pastas
+js/      código do jogo (core = gráficos, city = cidade, moto = física, rider = motoboy, trafego, gente, jogo = corridas, som, ui, main)
+assets/m modelos 3D, assets/a animações, assets/t texturas
+lib/     three.js
+
+Créditos
+Modelos da moto, motoboy, carros, ônibus e pedestres: gerados no Meshy, na sua conta.
+Rodas, mochila de tecido, adesivos, bares, toldos e detalhes de rua: feitos por código para este jogo.
+three.js: licença MIT. Árvores geradas com ez-tree: licença MIT.
+Texturas: Poly Haven (CC0). Asfalto, tijolo baiano, pedra portuguesa e buracos: feitos por código para este jogo.
+Sons: sintetizados pelo próprio jogo.
+
+Versão 3
+Pilotagem: rolagem com inércia, contraesterço, elipse de aderência entre freio e curva, mergulho do garfo, ré.
+Ajustes finos ficam no início de js/moto.js (AJ e FICHA).
+Imagem: rodas novas, asfalto por faixa de rodagem, oclusão de ambiente, anti-aliasing temporal (Alto em diante), verniz nos carros (Ultra em diante).
+Desempenho: ligue Configurações > Mostrar FPS para ver a medição real no seu aparelho.
+O save das versões anteriores continua valendo.
+
+Versão 4
+- Moto inicial: Suzuki GSX-R 750, modelo enviado pelo jogador (arquivo .blend). Peças móveis: guidão, garfo, balança, rodas. Dois níveis: gsx.glb (240 mil triângulos, tolerância 0,2 mm) e gsx_ultra.glb (integral, 472 mil).
+- 7 construções modeladas (Meshy) em js/predios.js; céu com três panoramas HDRI (Poly Haven, CC0); tijolo e reboco fotografados (Poly Haven, CC0).
+- O save antigo é mantido: a GSX-R entra na garagem e a Fúria 155 continua disponível.
